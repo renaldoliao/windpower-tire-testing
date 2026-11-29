@@ -750,6 +750,15 @@ table.xl.inv tr.r-late td{background:color-mix(in srgb,var(--loss) 7%,var(--shee
 .rlegend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px;color:var(--muted);margin:14px 4px 10px}.rlegend span{display:inline-flex;align-items:center;gap:7px}.rlegend i{width:14px;height:14px;border-radius:999px;display:inline-block}
 .rlegend .r-done{background:color-mix(in srgb,var(--paid) 30%,var(--sheet))}.rlegend .r-wait{background:var(--sheet);border:1px solid var(--rule)}.rlegend .r-late{background:color-mix(in srgb,var(--loss) 30%,var(--sheet))}
 .newtag{display:inline-block;margin-left:8px;padding:2px 8px;border-radius:999px;background:var(--accent);color:#fff;font-size:11px;font-weight:500;letter-spacing:.02em;vertical-align:1px}
+.co-tools{gap:12px 18px;align-items:center;flex-wrap:wrap;margin:6px 0 14px}
+table.colt tr.grp td{background:var(--paper);padding-top:16px}
+.printonly{display:none}
+@media print{
+  header,.tabbar,#banner,.noprint,#chatBtn,.chatbtn,.chat,#askbar,#toast,footer{display:none!important}
+  body{background:#fff!important}.collect .card,.collect .sheetwrap{background:#fff!important;border:1px solid #ddd}
+  .collect .sheetwrap{overflow:visible!important}table.colt{min-width:0!important;width:100%!important;font-size:11px}
+  table.colt td,table.colt th{padding:6px 8px!important}.printonly{display:block}.collect .h1{font-size:28px}
+}
 </style>
 </head>
 <body>
@@ -1155,12 +1164,13 @@ function pageSales(){
   const s=S.sl,c=now(),T=today(),ed=editable(),Pr=D().products;
   const q=(s.q||'').trim().toLowerCase(),allMonths=s.f==='unpaid'||s.f==='late'||s.f==='notout';
   let list=D().entries.filter(e=>e.t==='sale');
-  if(s.f==='notout')list=list.filter(e=>e.stage==='planned');else if(!allMonths)list=list.filter(e=>sdt(e).slice(0,7)===s.month);
+  if(s.f==='notout')list=list.filter(e=>e.stage==='planned');else if(!allMonths&&!q)list=list.filter(e=>sdt(e).slice(0,7)===s.month);
   const inf={};list.forEach(e=>inf[e.id]=saleInfo(e,c));
   if(s.f==='unpaid')list=list.filter(e=>inf[e.id].open>0.5);
   if(s.f==='late')list=list.filter(e=>inf[e.id].st==='late');
   if(s.f==='paid')list=list.filter(e=>!e.void&&inf[e.id].open<0.5);
-  if(q)list=list.filter(e=>(e.nota||'').toLowerCase().includes(q)||cname(e.k).toLowerCase().includes(q));
+  if(q){const qd=q.replace(/[^0-9]/g,''),words=q.split(/\s+/).filter(Boolean);list=list.filter(e=>{const P2=D().products,hay=[e.nota||'',cname(e.k),whName(e.wh||'lpg'),e.note||'',...(e.lines||[]).flatMap(l=>[pShort(l.p),(P2[l.p]||{}).pattern||'',pname(l.p)])].join(' ').toLowerCase();
+    if(words.every(w=>hay.includes(w)))return true;if(qd.length>=4){const nums=[...(e.lines||[]).map(l=>String(Math.round(n(l.u)))),String(Math.round(entryTotal(e)))];return nums.some(x=>x.includes(qd));}return false;});}
   list.sort((a,b)=>sdt(a)<sdt(b)?-1:sdt(a)>sdt(b)?1:String(a.nota).localeCompare(String(b.nota)));const so=s.sort||'new';if(so==='new')list.reverse();
   else if(so!=='old'){const cc=now(),I0={};list.forEach(e=>I0[e.id]=saleInfo(e,cc));const by={shop:(a,b)=>cname(a.k).localeCompare(cname(b.k)),big:(a,b)=>I0[b.id].tot-I0[a.id].tot,owed:(a,b)=>I0[b.id].open-I0[a.id].open,due:(a,b)=>{const da=I0[a.id].open>0.5?(I0[a.id].o?I0[a.id].o.due:a.d):'9999',db=I0[b.id].open>0.5?(I0[b.id].o?I0[b.id].o.due:b.d):'9999';return da<db?-1:da>db?1:0;}}[so];if(by){list.sort(by);list=list.filter(e=>!e.void).concat(list.filter(e=>e.void));}}
   if(s.view==='inv')return salesByInvoice(list,inf,allMonths);
@@ -1198,8 +1208,8 @@ function pageSales(){
       <div class="row">${ed?'<button class="btn primary" data-act="sl-new">+ New sale</button>':''}<button class="btn" data-act="sl-export">Download</button></div></div>
     ${viewSeg()}
     <div class="toolbar sl-tools"><div class="seg" role="group">${chips}</div>
-      ${allMonths?`<p class="small" style="align-self:center">${s.f==='late'?'All late invoices, every month.':s.f==='notout'?'Sold but the tires are still in the warehouse.':'All unpaid invoices, every month.'}</p>`:`<label class="tsel"><span class="micro">Month</span><input type="month" id="sl-month" value="${esc(s.month)}"></label>`}
-      <label class="tsel grow"><span class="micro">Search</span><input id="sl-q" value="${esc(s.q||'')}" placeholder="Invoice number or customer"></label></div>
+      ${allMonths||q?`<p class="small" style="align-self:center">${q?L(`Results from every month for "${esc(s.q)}".`,`Hasil dari semua bulan untuk "${esc(s.q)}".`):s.f==='late'?'All late invoices, every month.':s.f==='notout'?'Sold but the tires are still in the warehouse.':'All unpaid invoices, every month.'}</p>`:`<label class="tsel"><span class="micro">Month</span><input type="month" id="sl-month" value="${esc(s.month)}"></label>`}
+      <label class="tsel grow"><span class="micro">${L('Search all months','Cari di semua bulan')}</span><input id="sl-q" type="search" value="${esc(s.q||'')}" placeholder="${L('Shop, invoice no., tire type or price','Toko, no. nota, jenis ban atau harga')}"></label></div>
     <div class="sheetwrap" id="sheetwrap"><table class="xl"><thead>${head}</thead><tbody>${rows||(add?'':`<tr><td colspan="19" class="muted" style="padding:22px">Nothing here${allMonths?'':' in '+esc(monthLabel(s.month+'-01'))}.</td></tr>`)}${add}</tbody>
       <tfoot><tr><td colspan="6">${list.length} invoice${list.length===1?'':'s'}</td><td class="num">${tq}</td><td></td><td class="num">${fmt(tt)}</td><td colspan="2"></td><td class="num">${fmt(tp)}</td><td class="num">${fmt(to)}</td><td colspan="7"></td></tr></tfoot></table></div>
     <p class="small" style="margin-top:12px">Tip: Enter moves down, Tab moves right. Another tire on the same invoice, discount, shipping or a claim tire: open the row's ⋯ menu.</p></section>`;
@@ -1264,15 +1274,15 @@ function salesByInvoice(list,inf,allMonths){const s=S.sl,ed=editable(),c=now(),T
   const chips=[['all','All'],['unpaid','Not fully paid'],['late','Late'],['notout','Not out yet'],['paid','Fully paid']].map(([v,l])=>`<button type="button" data-act="sl-f" data-v="${v}" aria-pressed="${s.f===v}">${l}</button>`).join('');
   return `<section class="wrap wide">
     <div class="pagehead"><div><h1 class="h1">Sales</h1><p class="small">${L('Every sale has two stages that can happen in any order. Cash: has the shop paid? Stock: have the tires gone out? Tap a stage to update it.','Setiap nota menunjukkan dua hal: sudah dibayar atau belum, dan ban sudah keluar atau belum.')}</p></div>
-      <div class="row">${ed?'<button class="btn primary" data-act="f-open" data-v="out-stock" data-sub="sell">+ New sale</button>':''}<button class="btn" data-act="sl-export">Download</button></div></div>
+      <div class="row"><a class="btn" href="#collect">${L('Money to collect, by month','Tagihan per bulan')}</a>${ed?'<button class="btn primary" data-act="f-open" data-v="out-stock" data-sub="sell">+ New sale</button>':''}<button class="btn" data-act="sl-export">Download</button></div></div>
     ${strip}
     ${viewSeg()}
     <div class="toolbar sl-tools"><div class="seg" role="group">${chips}</div>
-      ${allMonths?`<p class="small" style="align-self:center">${s.f==='late'?'All late invoices, every month.':s.f==='notout'?'Sold, but the tires are still in the warehouse.':'All unpaid invoices, every month.'}</p>`:`<label class="tsel"><span class="micro">Month</span><input type="month" id="sl-month" value="${esc(s.month)}"></label>`}
-      <label class="tsel grow"><span class="micro">Search</span><input id="sl-q" value="${esc(s.q||'')}" placeholder="Invoice number or customer"></label></div>
+      ${allMonths||s.q?`<p class="small" style="align-self:center">${s.q?L(`Results from every month for "${esc(s.q)}".`,`Hasil dari semua bulan untuk "${esc(s.q)}".`):s.f==='late'?'All late invoices, every month.':s.f==='notout'?'Sold, but the tires are still in the warehouse.':'All unpaid invoices, every month.'}</p>`:`<label class="tsel"><span class="micro">Month</span><input type="month" id="sl-month" value="${esc(s.month)}"></label>`}
+      <label class="tsel grow"><span class="micro">${L('Search all months','Cari di semua bulan')}</span><input id="sl-q" type="search" value="${esc(s.q||'')}" placeholder="${L('Shop, invoice no., tire type or price','Toko, no. nota, jenis ban atau harga')}"></label></div>
     <div class="rlegend"><span><i class="r-done"></i>${L('Done: fully paid and tires out','Selesai: lunas dan ban sudah keluar')}</span><span><i class="r-wait"></i>${L('Still open: money or tires to come','Belum selesai: uang atau ban belum')}</span><span><i class="r-late"></i>${L('Payment late','Telat bayar')}</span></div>
     <div class="sheetwrap"><table class="xl inv"><thead><tr><th class="c-no">No</th><th>Invoice</th><th>Date</th><th>Shop and tires</th><th class="num">Total</th><th>${L('Cash stage','Tahap uang')}</th><th>${L('Stock stage','Tahap barang')}</th><th></th></tr></thead>
-      <tbody>${rows||`<tr><td colspan="8" class="muted" style="padding:22px">Nothing here${allMonths?'':' in '+esc(monthLabel(s.month+'-01'))}.</td></tr>`}</tbody>
+      <tbody>${rows||`<tr><td colspan="8" class="muted" style="padding:22px">Nothing here${allMonths||s.q?'':' in '+esc(monthLabel(s.month+'-01'))}.</td></tr>`}</tbody>
       <tfoot><tr><td colspan="4">${list.length} invoice${list.length===1?'':'s'}</td><td class="num">${fmt(tt)}</td><td>${to>0.5?`${L('Still owed','Sisa utang')} <b>${fmt(to)}</b>`:''}</td><td colspan="2"></td></tr></tfoot></table></div></section>`;}
 function custHint(id){const p=S.sl.cust;if(!p||p.id!==id)return '';
   return `<div class="cellpop"><span>New name. Did you mean</span>${p.sim.map(k=>`<button class="mini" data-act="sl-cust-use" data-c="${k}">${esc(cname(k))}</button>`).join('')}<button class="mini ghost" data-act="sl-cust-new">Add "${esc(p.name)}" as new</button></div>`;}
@@ -1854,7 +1864,7 @@ function pageOverview(){
     <div class="kpi"><span class="micro">${L('Money now','Uang sekarang')}</span><span class="kv">${esc(sh(c.money))}</span><span class="small">${L('This month','Bulan ini')} <b class="pos">+${esc(sh(cur.i))}</b> <b>-${esc(sh(cur.o))}</b></span></div>
     <div class="kpi"><span class="micro">${L('Sales this month','Penjualan bulan ini')}</span><span class="kv">${esc(sh(cur.sales))}</span>${vsPrev(cur.sales,prev&&prev.sales)}</div>
     <div class="kpi"><span class="micro">${L('Profit this month','Untung bulan ini')}</span><span class="kv${cur.profit<0?' neg':''}">${esc(sh(cur.profit))}</span>${vsPrev(cur.profit,prev&&prev.profit)}</div>
-    <a class="kpi" href="#unpaid"><span class="micro">${L('Shops owe us','Piutang toko')}</span><span class="kv">${esc(sh(c.arGross))}</span><span class="small">${late>0.5?`<span class="neg">${esc(sh(late))} ${L('late','telat')}</span>`:L('Nothing late','Tidak ada yang telat')}</span></a></div>`;
+    <a class="kpi" href="#collect"><span class="micro">${L('Shops owe us','Piutang toko')}</span><span class="kv">${esc(sh(c.arGross))}</span><span class="small">${late>0.5?`<span class="neg">${esc(sh(late))} ${L('late','telat')}</span>`:L('Nothing late','Tidak ada yang telat')}</span></a></div>`;
   const one=(key,tipf)=>{const mx=Math.max(1,...M.map(x=>Math.abs(x[key])));
     return `<div class="legend" style="margin-top:6px"><span><i class="key s-prof"></i>${L('Full month','Bulan penuh')}</span><span><i class="key s-run"></i>${L('This month so far','Bulan ini sejauh ini')}</span></div><div class="gcols">${M.map((x,i)=>`<div class="gcol${x.k===0?' now':''}" data-tip="${esc(tipf(x))}"><i class="${x[key]<0?'s-late':x.k===0?'s-run':'s-prof'}" style="height:${Math.max(1,Math.abs(x[key])/mx*100)}%;max-width:44px;animation-delay:${i*50}ms"><span class="cv">${esc(sh(x[key]))}</span></i></div>`).join('')}</div>
     <div class="cx">${M.map(x=>`<span>${esc(x.lab)}${x.k===0?L(' (so far)',' (berjalan)'):''}</span>`).join('')}</div>`;};
@@ -1882,6 +1892,34 @@ function pageOverview(){
   </section>`;
 }
 
+/* -------- money to collect, per month (printable) -------- */
+function pageCollect(){
+  const s=S.co||(S.co={month:today().slice(0,7),late:true,group:'date'}),c=now(),T=today(),m=s.month,ms=m+'-01';
+  const chqBy={};c.pending.forEach(x=>(x.alloc||[]).forEach(id=>{(chqBy[id]||(chqBy[id]=[])).push(x);}));
+  let list=c.openAR.filter(o=>o.due.slice(0,7)===m||(s.late&&o.due<ms&&o.due<T&&m>=T.slice(0,7)));
+  list=list.map(o=>({...o,late:o.due<T?daysBetween(o.due,T):0,chq:chqBy[o.id]||[]})).sort((a,b)=>a.due<b.due?-1:a.due>b.due?1:cname(a.k).localeCompare(cname(b.k)));
+  const tot=list.reduce((a,o)=>a+o.open,0),lateTot=list.filter(o=>o.late).reduce((a,o)=>a+o.open,0),shops=new Set(list.map(o=>o.k));
+  const status=o=>o.chq.length?`<span class="st st-chq">${L('Giro, clears','Giro, cair')} ${esc(fd(o.chq[0].clear))}</span>`:o.late?`<span class="st st-late">${L(`${o.late} days late`,`telat ${o.late} hari`)}</span>`:o.due===T?`<span class="st st-due">${L('Due today','Jatuh tempo hari ini')}</span>`:`<span class="st st-due">${(daysBetween(T,o.due)===1?L('tomorrow','besok'):L(`in ${daysBetween(T,o.due)} days`,`${daysBetween(T,o.due)} hari lagi`))}</span>`;
+  const row=(o,showShop)=>`<tr><td>${esc(fd(o.due))}</td>${showShop?`<td><b>${esc(cname(o.k))}</b></td>`:''}<td>${esc(o.nota)}</td><td>${esc(fd(o.d))}</td><td class="num">${fmt(o.total||o.open)}</td><td class="num">${fmt((o.total||o.open)-o.open)}</td><td class="num"><b>${fmt(o.open)}</b></td><td>${status(o)}</td></tr>`;
+  let body;
+  if(s.group==='shop'){const g={};list.forEach(o=>(g[o.k]||(g[o.k]=[])).push(o));const ks=Object.keys(g).sort((a,b)=>g[b].reduce((x,o)=>x+o.open,0)-g[a].reduce((x,o)=>x+o.open,0));
+    body=ks.map(k=>{const L2=g[k],sub=L2.reduce((x,o)=>x+o.open,0);return `<tr class="grp"><td colspan="5"><b>${esc(cname(k))}</b> <span class="small">· ${L2.length} ${L2.length===1?L('invoice','nota'):L('invoices','nota')}${L2.some(o=>o.late)?` · <span class="neg">${L('has late ones','ada yang telat')}</span>`:''}</span></td><td class="num"><b>${fmt(sub)}</b></td><td></td></tr>${L2.map(o=>row(o,false)).join('')}`;}).join('');}
+  else body=list.map(o=>row(o,true)).join('');
+  const head=s.group==='shop'?`<th>${L('Due','Jatuh tempo')}</th><th>${L('Invoice','Nota')}</th><th>${L('Sold on','Tgl jual')}</th><th class="num">Total</th><th class="num">${L('Paid','Dibayar')}</th><th class="num">${L('Still owed','Sisa')}</th><th>Status</th>`:`<th>${L('Due','Jatuh tempo')}</th><th>${L('Shop','Toko')}</th><th>${L('Invoice','Nota')}</th><th>${L('Sold on','Tgl jual')}</th><th class="num">Total</th><th class="num">${L('Paid','Dibayar')}</th><th class="num">${L('Still owed','Sisa')}</th><th>Status</th>`;
+  const cols=s.group==='shop'?7:8;
+  return `<section class="wrap wide collect">
+    <div class="pagehead"><div><a class="link noprint" href="#sales">‹ ${L('Sales','Penjualan')}</a><h1 class="h1">${L('Money to collect','Tagihan')}</h1><p class="small">${L(`Shops that have to pay in ${monthLabel(ms)}`,`Toko yang harus bayar di ${monthLabel(ms)}`)}${s.late&&m>=T.slice(0,7)?L(', plus anything already late.',', ditambah yang sudah telat.'):'.'}</p></div>
+      <div class="row noprint"><button class="btn primary" data-act="co-print">${L('Print or save as PDF','Cetak atau simpan PDF')}</button></div></div>
+    <div class="row noprint co-tools"><label class="tsel"><span class="micro">${L('Due in','Jatuh tempo di')}</span><input type="month" id="co-month" value="${esc(m)}"></label>
+      <div class="seg" role="group">${[['date',L('By due date','Per tanggal')],['shop',L('By shop','Per toko')]].map(([k,l])=>`<button type="button" data-act="co-group" data-v="${k}" aria-pressed="${s.group===k}">${l}</button>`).join('')}</div>
+      <label class="tick" style="background:none"><input type="checkbox" data-act="co-late"${s.late?' checked':''}><span>${L('Include ones already late','Termasuk yang sudah telat')}</span></label></div>
+    <div class="card kpis dash"><div class="kpi"><span class="micro">${L('To collect','Total tagihan')}</span><span class="kv">${esc(fmtShort(tot).replace('Rp ',''))}</span><span class="small">${esc(rp(tot))}</span></div>
+      <div class="kpi"><span class="micro">${L('Shops','Toko')}</span><span class="kv">${shops.size}</span><span class="small">${list.length} ${list.length===1?L('invoice','nota'):L('invoices','nota')}</span></div>
+      <div class="kpi"><span class="micro">${L('Already late','Sudah telat')}</span><span class="kv${lateTot>0.5?' neg':''}">${esc(fmtShort(lateTot).replace('Rp ',''))}</span><span class="small">${esc(rp(lateTot))}</span></div></div>
+    <div class="sheetwrap" style="margin-top:14px"><table class="xl colt"><thead><tr>${head}</tr></thead><tbody>${body||`<tr><td colspan="${cols}" class="muted" style="padding:22px">${L('Nothing to collect in this month.','Tidak ada tagihan di bulan ini.')}</td></tr>`}</tbody>
+      <tfoot><tr><td colspan="${cols-2}">${L('Total','Total')}</td><td class="num"><b>${fmt(tot)}</b></td><td></td></tr></tfoot></table></div>
+    <p class="small printonly">${L('Printed','Dicetak')} ${esc(fd(T))}</p>
+  </section>`;}
 /* -------- the four simple forms -------- */
 const TX=[
   ['out-stock','sell','Sold tires','Jual ban','A shop bought tires. Money now or later, tires now or later.','Toko beli ban. Uang sekarang atau nanti, ban sekarang atau nanti.'],
@@ -1940,7 +1978,7 @@ function pageCatat(){
       }else{
       if(!f.mw){f.mw=f.pay==='later'?(['7','14','30'].includes(String(f.term))?String(f.term):'date'):f.dp==='dp'?'dp':'today';if(f.mw==='date'&&!f.due)f.due=addDays(parseInt(f.term,10)||14);if(f.mw==='today'&&!['cash','transfer','cheque'].includes(f.pay))f.pay='transfer';}
       const mw=f.mw;
-      body+=bigQ(L('When does the money come in?','Kapan uangnya masuk?'),`<div class="chips">${chip('mw','today',mw,L('Paid in full today','Lunas hari ini'))}${chip('mw','dp',mw,L('Part now (DP)','Sebagian dulu (DP)'))}${['7','14','30'].map(t=>chip('mw',t,mw,L(`In ${t} days`,`${t} hari lagi`))).join('')}${chip('mw','date',mw,L('Pick a date','Pilih tanggal'))}</div>
+      body+=bigQ(L('When does the money come in?','Kapan uangnya masuk?'),`<div class="chips">${chip('mw','today',mw,L('Paid in full today','Lunas hari ini'))}${chip('mw','dp',mw,L('Part now (DP or partial)','Sebagian dulu (DP / titip)'))}${['7','14','30'].map(t=>chip('mw',t,mw,L(`In ${t} days`,`${t} hari lagi`))).join('')}${chip('mw','date',mw,L('Pick a date','Pilih tanggal'))}</div>
         ${mw==='date'?`<p class="small" style="margin:10px 0 6px">${L('Money due on','Jatuh tempo')}</p><input class="fin" type="date" data-ff="due" min="${today()}" value="${esc(f.due||'')}">`:''}
         ${mw==='dp'?`<p class="small" style="margin:10px 0 6px">${L('DP amount','Jumlah DP')}</p><input class="fin money" data-ff="dpa" inputmode="numeric" value="${esc(f.dpa||'')}" placeholder="0"><p class="small" style="margin:10px 0 6px">${L('The rest comes in','Sisanya masuk')}</p><div class="chips">${['7','14','30'].map(t=>chip('term',t,f.term,L(`in ${t} days`,`${t} hari lagi`))).join('')}</div>`:''}
         ${mw==='today'||mw==='dp'?`<p class="small" style="margin:12px 0 6px">${L('Paid how?','Bayar lewat?')}</p><div class="chips">${chip('pay','transfer',f.pay,L('Bank transfer','Transfer bank'))}${chip('pay','cash',f.pay,L('Cash','Tunai'))}${mw==='today'?chip('pay','cheque',f.pay,'Giro'):''}</div>
@@ -2087,12 +2125,15 @@ document.addEventListener('click',async ev=>{const b=ev.target.closest('[data-ac
   if(act==='f-go'){S.sl.f='notout';if(route()==='sales')render();else location.hash='#sales';return;}
   if(act==='sl-go'){const e=D().entries.find(x=>x.id===b.dataset.id);if(e){const to=e.go==='deliver'?'pickup':'deliver';ask(L(`Change invoice ${esc(e.nota)} from ${e.go==='deliver'?'delivered':'picked up'} to <b>${to==='deliver'?'delivered':'picked up'}</b>? Stock does not change.`,`Ubah nota ${esc(e.nota)} dari ${e.go==='deliver'?'dikirim':'diambil'} jadi <b>${to==='deliver'?'dikirim':'diambil'}</b>? Stok tidak berubah.`),L('Yes, change','Ya, ubah'),async()=>{const c=clone(e);c.go=to;S.sl.flash=e.id;markNew(e.id,'upd');await saveEntry(c);});}return;}
   if(act==='bill-paid'){await markBillPaid(b.dataset.id);return;}
+  if(act==='co-print'){window.print();return;}
+  if(act==='co-group'){S.co.group=b.dataset.v;render();return;}
+  if(act==='co-late'){S.co.late=b.checked;render();return;}
   if(act==='sl-sort'){S.sl.sort=b.dataset.v;render();return;}
   if(act==='sl-view'){S.sl.view=b.dataset.v;lsSet('wb-slview',b.dataset.v);render();return;}
   if(act==='todo-toggle'){S.todoOpen=!S.todoOpen;render();return;}
 });
 document.addEventListener('input',ev=>{const el=ev.target;if(el.dataset&&el.dataset.pq&&S.sl.pq){S.sl.pq[el.dataset.pq]=el.value;}});
-document.addEventListener('change',ev=>{const el=ev.target;if(el.dataset&&el.dataset.pq&&S.sl.pq){S.sl.pq[el.dataset.pq]=el.value;}if(el.dataset&&el.dataset.actChange==='sl-sort'){S.sl.sort=el.value;render();}});
+document.addEventListener('change',ev=>{const el=ev.target;if(el.id==='co-month'&&el.value){S.co.month=el.value;render();return;}if(el.dataset&&el.dataset.pq&&S.sl.pq){S.sl.pq[el.dataset.pq]=el.value;}if(el.dataset&&el.dataset.actChange==='sl-sort'){S.sl.sort=el.value;render();}});
 document.addEventListener('input',ev=>{const el=ev.target,f=S.f;if(!f||!el.dataset)return;
   const upd=()=>{const t=$('#f-sum');if(t)t.innerHTML=fsum(f);const ws3=whStock(),src3=f.kind==='out-stock'?(f.sub==='move'?f.from:f.wh):null;f.lines.forEach((l,i)=>{const x=$(`#flt-${i}`);if(x)x.textContent=rp(n(l.q)*n(l.u));const w=$(`#flw-${i}`);if(w&&src3){const have=n(ws3[l.p+'|'+src3]);w.textContent=n(l.q)>have?L(`Only ${have} in stock`,`Stok hanya ${have}`):'';}});};
   if(el.dataset.ff){f[el.dataset.ff]=el.value;upd();return;}
@@ -2102,11 +2143,11 @@ document.addEventListener('change',ev=>{const el=ev.target,f=S.f;if(!f||!el.data
   if(el.dataset.fl==='p'){const l=f.lines[+el.dataset.i];l.p=el.value;l.u=f.kind==='in-stock'?fmt(lastCost(l.p)):fmt(lastPrice(cidByName(f.k),l.p)||n((D().products[l.p]||{}).price));render();return;}
   if(el.dataset.ff==='later'||el.dataset.ff==='d'){f[el.dataset.ff]=el.value;return;}});
 
-const PAGES={catat:pageCatat,sales:pageSales,costs:pageCosts,cash:pageCash,due:pageDue,sheet:pageSheet,new:pageNew,view:pageView,saved:pageSaved,more:pageMore,overview:pageOverview,record:pageRecord,unpaid:pageUnpaid,journal:pageJournal,stock:pageStock,people:pagePeople,reports:pageReports,setup:pageSetup,terms:pageTerms,privacy:pagePrivacy};
+const PAGES={collect:pageCollect,catat:pageCatat,sales:pageSales,costs:pageCosts,cash:pageCash,due:pageDue,sheet:pageSheet,new:pageNew,view:pageView,saved:pageSaved,more:pageMore,overview:pageOverview,record:pageRecord,unpaid:pageUnpaid,journal:pageJournal,stock:pageStock,people:pagePeople,reports:pageReports,setup:pageSetup,terms:pageTerms,privacy:pagePrivacy};
 const allReady=()=>S.ready.p&&S.ready.c&&S.ready.d&&S.ready.m;
 const loaded=()=>S.demo||allReady();
-const ALIAS={journal:'sales',sheet:'sales',unpaid:'sales',due:'sales'};
-const route=()=>{let h=(location.hash||'').slice(1);if(ALIAS[h]){if(h==='unpaid'||h==='due'){S.sl.f='unpaid';}h=ALIAS[h];try{history.replaceState(null,'','#'+h);}catch(_){}}return PAGES[h]?h:'overview';};
+const ALIAS={journal:'sales',sheet:'sales',unpaid:'sales',due:'collect',tagihan:'collect'};
+const route=()=>{let h=(location.hash||'').slice(1);if(ALIAS[h]){if(h==='unpaid'){S.sl.f='unpaid';}h=ALIAS[h];try{history.replaceState(null,'','#'+h);}catch(_){}}return PAGES[h]?h:'overview';};
 const editable=()=>S.canWrite&&!S.demo&&S.mode==='live';
 
 function banner(){
@@ -2936,7 +2977,7 @@ function pagePrivacy(){return `<section class="wrap prose"><h1 class="h1">Privac
 function render(){if(S.ask){S.ask=null;drawAsk();}
   const r=route();
   const T0={sale:'stock',recv:'cash',purchase:'stock',adjust:'stock',whmove:'stock',pay:'cash',expense:'cash',transfer:'cash',capital:'cash',draw:'cash',opening:'more'};
-  let tab={reports:'more',people:'more',setup:'more',terms:'more',privacy:'more',new:'more'}[r]||r;
+  let tab={collect:'sales',reports:'more',people:'more',setup:'more',terms:'more',privacy:'more',new:'more'}[r]||r;
   if(r==='record'||r==='saved'||r==='view'){const f=id=>(D().entries.find(x=>x.id===id)||{}).t;const t=r==='record'?(S.draft&&S.draft.t):r==='view'?f(S.viewId):f((S.saved||{}).id);tab=T0[t]||'more';}
   document.querySelectorAll('#nav a,#tabbar a').forEach(a=>{if(a.getAttribute('href')==='#'+tab)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
   document.querySelectorAll('.lang').forEach(x=>x.textContent=S.lang==='id'?'EN':'ID');
