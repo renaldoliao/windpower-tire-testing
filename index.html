@@ -1991,7 +1991,8 @@ function shSale(e){
   if(e.sheetPay!=null&&(e.due||'')===(e.sheetDue||''))payment=e.sheetPay;
   const fresh=notes.join(', ');
   const out=e.sheetNotes!=null?(fresh?[e.sheetNotes,fresh].filter(Boolean).join(', '):null):[fresh,e.note||''].filter(Boolean).join(', ');
-  return {nota:e.nota,date:shD(e.d,'/'),shop:cname(e.k),lines,payment,notes:out};
+  const shop=e.sheetShop!=null&&e.k===e.sheetK?e.sheetShop:cname(e.k);
+  return {nota:e.nota,date:shD(e.d,'/'),shop,lines,payment,notes:out};
 }
 
 /* which sales differ from what the sheet last got */
@@ -2056,7 +2057,7 @@ function shParse(rows){
     if(!rep.from||c.d<rep.from)rep.from=c.d;if(c.d>rep.to)rep.to=c.d;
     const id='w'+shNorm(c.nota)+'-'+c.row,k=c.void?'':cid(c.shop||'No name');
     const base={id,t:'sale',wh:whs()[0].id,d:c.d,ts:++ts,k,nota:c.nota,lines:c.lines,disc:0,ship:0,acct:'cash',shipAcct:'cash',note:'',claim:'',by:'Sheet',
-      sheetRow:c.row,sheetPay:c.I,sheetNotes:[c.J,c.K].filter(Boolean).join(' · ')};
+      sheetRow:c.row,sheetShop:c.shop,sheetK:k,sheetPay:c.I,sheetNotes:[c.J,c.K].filter(Boolean).join(' · ')};
     if(c.void){rep.voids++;entries.push(Object.assign(base,{void:true,lines:[],term:'cash',due:'',paid:0,sheetDue:''}));return;}
     const tot=c.lines.reduce((a,l)=>a+Math.round(l.q*l.u),0),I=c.I,JK=[c.J,c.K].join(' | '),all=(I+' | '+JK).toLowerCase(),jk=JK.toLowerCase();
     const dm=I.match(/du[e]?\s*([0-9]{1,2}[-\/][0-9]{1,2}[-\/][0-9]{2,4})/i),due=dm?shDate(dm[1],c.d):'';

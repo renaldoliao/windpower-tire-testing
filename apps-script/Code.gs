@@ -63,15 +63,18 @@ function saveSale(s) {
     sh.getRange(row, 1, p.oldLen, COLS).breakApart();
     if (p.newLen > p.oldLen) {
       sh.insertRowsAfter(row + p.oldLen - 1, p.newLen - p.oldLen);
-      sh.getRange(row, 1, 1, COLS).copyFormatToRange(sh, 1, COLS, row + p.oldLen, row + p.newLen - 1);
+      const t = templates(sh, lastRow(sh));
+      sh.getRange(t.cont, 1, 1, COLS).copyFormatToRange(sh, 1, COLS, row + p.oldLen, row + p.newLen - 1);
       clearFills(sh, row + p.oldLen, p.newLen - p.oldLen);
     } else if (p.newLen < p.oldLen) {
       sh.deleteRows(row + p.newLen, p.oldLen - p.newLen);
     }
   } else {
     if (row + p.newLen - 1 > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), row + p.newLen - 1 - sh.getMaxRows());
-    const tpl = last >= FIRST ? last : FIRST;
-    sh.getRange(tpl, 1, 1, COLS).copyFormatToRange(sh, 1, COLS, row, row + p.newLen - 1);
+    // first row looks like her last invoice's first row, extra tire rows like her last extra tire row
+    const t = templates(sh, last);
+    sh.getRange(t.head, 1, 1, COLS).copyFormatToRange(sh, 1, COLS, row, row);
+    if (p.newLen > 1) sh.getRange(t.cont, 1, 1, COLS).copyFormatToRange(sh, 1, COLS, row + 1, row + p.newLen - 1);
     clearFills(sh, row, p.newLen);
   }
 
@@ -98,8 +101,23 @@ function removeSale(s) {
   return { nota: s.nota, removed: true };
 }
 
+// her highlight colours (green = paid, red = problem...) are hers to set, so new rows start with none
 function clearFills(sh, row, n) {
-  [4, 9, 10, 11].forEach(c => sh.getRange(row, c, n, 1).setBackground(null)); // D, I, J, K start white
+  sh.getRange(row, 1, n, COLS).setBackground(null);
+}
+
+// rows to copy formatting from: her last invoice's first row, and her last extra-tire row
+function templates(sh, last) {
+  if (last < FIRST) return { head: FIRST, cont: FIRST };
+  const v = sh.getRange(FIRST, 2, last - FIRST + 1, 4).getDisplayValues(); // B..E
+  let head = 0, cont = 0;
+  for (let i = v.length - 1; i >= 0 && (!head || !cont); i--) {
+    const hasB = String(v[i][0]).trim(), hasE = String(v[i][3]).trim();
+    if (!head && hasB && hasE) head = FIRST + i;
+    if (!cont && !hasB && hasE) cont = FIRST + i;
+  }
+  head = head || last;
+  return { head: head, cont: cont || head };
 }
 
 /* ---------- pure helpers (no Sheet calls; tested outside Apps Script) ---------- */
