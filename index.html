@@ -1992,8 +1992,7 @@ function shSale(e){
     const shop=e.sheetShop!=null&&e.k===e.sheetK?e.sheetShop:cname(e.k);
     return {nota:e.nota,date:shD(e.logD||e.d,'/'),shop,lines,payment,notes:out};}
   if(e.logD&&e.go)notes.push(`${e.go==='deliver'?'dikirim':'diambil'} ${shDM(e.d)}`);
-  if(!o)payment=`${shBank(e.acct)?'trf':'Tunai'} ${shD(e.d,'/')}`;
-  if(!o&&shWho(e.acct)==='papi')notes.push('tunai papi');
+  if(!o){payment=`${shBank(e.acct)?'trf':'Tunai'} ${shD(e.d,'/')}`;if(shWho(e.acct)==='papi')notes.push('tunai papi');}
   else{
     payment=`due ${shD(o.due||e.due||e.d,'/')}`;
     const pays=(o.pays||[]).filter(p=>!p.credit&&!(p.src&&p.src.fromSheet)&&!(p.now&&e.sheetPay!=null));
