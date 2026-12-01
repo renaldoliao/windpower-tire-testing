@@ -790,6 +790,7 @@ table.colt tr.grp td{background:var(--paper);padding-top:16px}
   #printArea .px-2{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
   #printArea .px-foot{margin:8px 0 0;font-size:9px;color:#555}
 }
+.shwarn{background:color-mix(in srgb,var(--loss) 8%,var(--sheet));border-radius:18px;padding:12px 16px;font-size:14px;line-height:1.45;margin:12px 0 0}
 </style>
 </head>
 <body>
@@ -1971,7 +1972,7 @@ const shDM=d=>{const [,m,dd]=String(d).split('-');return `${dd}/${m}`;};
 const shType=pid=>{const p=D().products[pid];return p?`${p.size} ${p.pattern}`:'';};
 const shRp=v=>'Rp '+Math.round(v).toLocaleString('id-ID');
 const shBank=id=>BANKISH.test(aname(id)+id);
-const shWho=id=>{const nm=aname(id).toLowerCase();return /bella/.test(nm)?'bella':/bca/.test(nm)?'bca':'';};
+const shWho=id=>{const nm=aname(id).toLowerCase();return /bella/.test(nm)?'bella':/bca/.test(nm)?'bca':/papi/.test(nm)||id==='papi'?'papi':'';};
 const shHow=x=>x.method==='cheque'?'cek':(x.method==='transfer'||(!x.method&&shBank(x.acct)))?'trf':'tunai';
 
 /* one sale -> what the sheet row(s) should say */
@@ -1979,15 +1980,26 @@ function shSale(e){
   if(e.void)return {nota:e.nota,date:shD(e.d,'/'),void:true,notes:e.sheetNotes!=null?null:(e.note||'')};
   const lines=(e.lines||[]).map(l=>({type:shType(l.p),qty:n(l.q),price:n(l.u)}));
   const C=now(),o=C.byId[e.id];let payment,notes=[];
+  if(e.stage==='planned'){ // sold, tires still in the warehouse; money may already be in
+    const dep=(C.dep&&C.dep[e.id])||[],got=dep.reduce((a,x)=>a+x.a,0),tot=entryTotal(e);
+    payment=`due ${shD(addDaysTo(e.d,parseInt(e.term,10)||0),'/')}`;
+    dep.filter(x=>!(x.src&&x.src.fromSheet)).forEach(x=>{const w=shWho(x.src&&x.src.acct);notes.push(`bayar ${shRp(x.a)} ${shHow(x.src||{})}${w?' '+w:''} ${shDM(x.d)}`.replace(/\s+/g,' ').trim());});
+    if(got>0.5)notes.push(got>=tot-0.5?'lunas':`sisa ${shRp(tot-got)}`);
+    notes.push(`belum kirim, kirim ${shDM(e.d)}`);
+    const fresh=notes.join(', '),out=e.sheetNotes!=null?[e.sheetJ!=null?e.sheetJ:e.sheetNotes,fresh].filter(Boolean).join(', '):[fresh,e.note||''].filter(Boolean).join(', ');
+    const shop=e.sheetShop!=null&&e.k===e.sheetK?e.sheetShop:cname(e.k);
+    return {nota:e.nota,date:shD(e.logD||e.d,'/'),shop,lines,payment,notes:out};}
+  if(e.logD&&e.go)notes.push(`${e.go==='deliver'?'dikirim':'diambil'} ${shDM(e.d)}`);
   if(!o)payment=`${shBank(e.acct)?'trf':'Tunai'} ${shD(e.d,'/')}`;
+  if(!o&&shWho(e.acct)==='papi')notes.push('tunai papi');
   else{
     payment=`due ${shD(o.due||e.due||e.d,'/')}`;
     const pays=(o.pays||[]).filter(p=>!p.credit&&!(p.src&&p.src.fromSheet)&&!(p.now&&e.sheetPay!=null));
     pays.forEach(p=>{const x=p.now?{acct:e.acct}:(p.src||{}),w=shWho(x.acct);
       notes.push(`${o.open<0.5&&pays.length===1?'':'bayar '+shRp(p.a)+' '}${shHow(x)}${w?' '+w:''} ${shDM(p.d)}`.trim());});
     C.pending.filter(x=>(x.alloc||[]).includes(e.id)&&!x.fromSheet).forEach(x=>notes.push(`cek ${String(x.chqBank||'').toLowerCase()} ${shDM(x.clear)}`.replace(/\s+/g,' ')));
-    if(pays.length&&o.open>0.5)notes.push(`sisa ${shRp(o.open)}`);
-    if(pays.length>1&&o.open<0.5)notes.push(`lunas ${shDM(o.paidOn||pays[pays.length-1].d)}`);
+    if((o.pays||[]).some(p=>!p.credit)&&o.open>0.5)notes.push(`sisa ${shRp(o.open)}`);
+    if(pays.length&&o.open<0.5&&(pays.length>1||(o.pays||[]).length>pays.length))notes.push(`lunas ${shDM(o.paidOn||pays[pays.length-1].d)}`);
   }
   if(e.confirm==='paid')notes.push('lunas, dicek Via');else if(e.confirm==='unpaid')notes.push('belum bayar, dicek Via');
   // a sale that came from the sheet keeps Via's own words unless something new happened here
@@ -1995,7 +2007,7 @@ function shSale(e){
   const fresh=notes.join(', ');
   const out=e.sheetNotes!=null?(fresh?[e.sheetJ!=null?e.sheetJ:e.sheetNotes,fresh].filter(Boolean).join(', '):null):[fresh,e.note||''].filter(Boolean).join(', ');
   const shop=e.sheetShop!=null&&e.k===e.sheetK?e.sheetShop:cname(e.k);
-  return {nota:e.nota,date:shD(e.d,'/'),shop,lines,payment,notes:out};
+  return {nota:e.nota,date:shD(e.logD||e.d,'/'),shop,lines,payment,notes:out};
 }
 
 /* which sales differ from what the sheet last got */
@@ -2014,11 +2026,14 @@ function shStatusText(){
   if(!SH.url||!SH.key)return L('Not connected.','Belum tersambung.');
   if(SH.state==='load')return L('Loading sales from the sheet…','Memuat penjualan dari sheet…');
   if(SH.state==='busy')return L('Writing to the sheet…','Menulis ke sheet…');
-  if(SH.state==='err')return L('Could not reach the sheet: ','Sheet tidak bisa dihubungi: ')+SH.msg+L(' Trying again in 30 seconds.',' Dicoba lagi dalam 30 detik.');
+  if(SH.state==='err')return L('Could not reach the sheet: ','Sheet tidak bisa dihubungi: ')+SH.msg+(SH.loaded?L(' Trying again in 30 seconds.',' Dicoba lagi dalam 30 detik.'):L(' Check the link and key, then connect again.',' Cek link dan kuncinya, lalu sambungkan lagi.'));
   if(!SH.loaded)return L('Connected, sales not loaded yet.','Tersambung, penjualan belum dimuat.');
   const t=SH.at?new Date(SH.at).toLocaleTimeString(LOC(),{hour:'2-digit',minute:'2-digit'}):'';
   return SH.msg||(t?L(`Up to date with the sheet (${t}).`,`Sama dengan sheet (${t}).`):L('Up to date with the sheet.','Sama dengan sheet.'));
 }
+// leaving or reloading the page: send what is still waiting, so nothing is lost
+if(typeof addEventListener==='function')addEventListener('pagehide',()=>{try{if(!shOn())return;const jobs=shScan();if(!jobs.length)return;clearTimeout(SH.timer);fetch(SH.url,{method:'POST',keepalive:true,headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({key:SH.key,action:'saveSales',sales:jobs.map(j=>j.p)})});}catch(_){}});
+if(typeof addEventListener==='function')addEventListener('beforeunload',ev=>{try{if(shOn()&&(SH.busy||shScan().length)){ev.preventDefault();ev.returnValue='';}}catch(_){}});
 function shSoon(){if(!shOn())return;clearTimeout(SH.timer);SH.timer=setTimeout(shFlush,1500);}
 async function shCall(body){
   const r=await fetch(SH.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({key:SH.key},body))});
@@ -2047,6 +2062,10 @@ function shDate(s,after){
   return mk(y);
 }
 const shNum=v=>{const t=String(v||'').replace(/[^\d]/g,'');return t?+t:0;};
+// what is still owed after the last "sisa Rp X" in the notes, or -1 when there is none
+function shSisa(t){const all=[...String(t).matchAll(/sisa\s*(?:rp\.?\s*)?([\d.,]+)\s*(jt|juta)?/gi)];if(!all.length)return -1;const m=all[all.length-1],v=+m[1].replace(/[.,]/g,'');return m[2]?(v<1000?v*1e6:v):v;}
+// total of every "bayar Rp X" the notes mention
+function shPaidSum(t){return [...String(t).matchAll(/bayar\s*(?:rp\.?\s*)?([\d.,]+)\s*(jt|juta)?/gi)].reduce((a,m)=>{const v=+m[1].replace(/[.,]/g,'');return a+(m[2]?(v<1000?v*1e6:v):v);},0);}
 function shAmount(t){ // "bayar Rp 10.000.000", "cicil 10 jt", "15jt"
   const m=String(t).match(/(?:bayar|cicil|dp)\s*(?:rp\.?\s*)?([\d.,]+)\s*(jt|juta)?/i)||String(t).match(/([\d.,]+)\s*(jt|juta)\b/i);
   if(!m)return 0;const v=+m[1].replace(/[.,]/g,'');return m[2]?(v<1000?v*1e6:v):v;
@@ -2061,6 +2080,9 @@ function shParse(rows){
     const id='w'+shNorm(c.nota)+'-'+c.row,k=c.void?'':cid(c.shop||'No name');
     const base={id,t:'sale',wh:whs()[0].id,d:c.d,ts:++ts,k,nota:c.nota,lines:c.lines,disc:0,ship:0,acct:'cash',shipAcct:'cash',note:'',claim:'',by:'Sheet',
       sheetRow:c.row,sheetShop:c.shop,sheetK:k,sheetPay:c.I,sheetJ:c.J||'',sheetNotes:[c.J,c.K].filter(Boolean).join(' · ')};
+    { const jk0=[c.J,c.K].join(' | ').toLowerCase(),bk=jk0.lastIndexOf('belum kirim'),outM=[...jk0.matchAll(/\b(dikirim|diambil)\s+(\d{1,2}\/\d{1,2}(?:\/\d{2,4})?)/g)].pop();
+      if(bk>=0&&!(outM&&outM.index>bk)){const km=jk0.slice(bk).match(/kirim\s+(\d{1,2}\/\d{1,2}(?:\/\d{2,4})?)/g);const kd=km&&shDate(km[km.length-1].replace(/^kirim\s+/,''),c.d);base.stage='planned';base.logD=c.d;if(kd&&kd>=c.d)base.d=kd;}
+      else if(outM&&bk>=0){const od=shDate(outM[2],c.d);if(od){base.logD=c.d;base.d=od;base.go=outM[1]==='dikirim'?'deliver':'pickup';}}}
     if(c.void){rep.voids++;entries.push(Object.assign(base,{void:true,lines:[],term:'cash',due:'',paid:0,sheetDue:''}));return;}
     const tot=c.lines.reduce((a,l)=>a+Math.round(l.q*l.u),0),I=c.I,JK=[c.J,c.K].join(' | '),all=(I+' | '+JK).toLowerCase(),jk=JK.toLowerCase();
     const dm=I.match(/du[e]?\s*([0-9]{1,2}[-\/][0-9]{1,2}[-\/][0-9]{2,4})/i),due=dm?shDate(dm[1],c.d):'';
@@ -2068,22 +2090,25 @@ function shParse(rows){
     const dates=(JK.match(/\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b/g)||[]).map(x=>shDate(x,c.d)).filter(Boolean),last=dates.length?dates[dates.length-1]:'';
     const fixFuture=d=>{if(d&&d>today()){const y=+d.slice(0,4)-1,o=y+d.slice(4);return o>=c.d?o:c.d;}return d;};
     if(!dm&&/^(tunai|trf|transfer|paid|lunas|cash)/i.test(I)){ // paid when sold
-      const acct=bankish.test(I.toLowerCase())?'bank':'cash';rep.paidNow++;
+      const acct=bankish.test(I.toLowerCase())?'bank':/papi/.test((I+' '+JK).toLowerCase())?'papi':'cash';rep.paidNow++;
       entries.push(Object.assign(base,{term:'cash',due:'',paid:tot,acct,sheetDue:''}));return;}
-    const notPaid=/belum\s*(bayar|lunas|dibayar)/.test(jk);
+    const lastAt=re=>{let i=-1;for(const m of jk.matchAll(re))i=m.index;return i;};
+    const lunasAt=Math.max(lastAt(/(?<!belum\s)(?<!belum)\blunas\b/g),lastAt(/pelunasan/g),lastAt(/\bpaid\b/g)),belumAt=lastAt(/belum\s*(bayar|lunas|dibayar)/g);
+    const paidAfter=belumAt>=0&&/bayar\s*(rp|\d)|sisa|trf|tunai|transfer|\bcek\b|\bgiro\b|\bbg\b/.test(jk.slice(belumAt).replace(/^belum\s*(bayar|lunas|dibayar)/,''));
+    const notPaid=belumAt>=0&&!paidAfter&&lunasAt<belumAt;
     const dueD=due||c.d,days=Math.max(0,Math.round((parseD(dueD)-parseD(c.d))/864e5));
     entries.push(Object.assign(base,{term:String(days),due:dueD,paid:0,sheetDue:dueD}));
     const recv=(a,d,method,acct,extra)=>entries.push(Object.assign({id:'r'+id+'-'+entries.length,t:'recv',d,ts:++ts,k,a,acct,alloc:[id],method,note:'From the sheet',by:'Sheet',fromSheet:true},extra||{}));
     if(notPaid){rep.open++;rep.openAmt+=tot;return;}
-    const isLunas=/lunas|pelunasan|\bpaid\b/.test(all);
+    const isLunas=lunasAt>belumAt||(lunasAt<0&&/lunas|pelunasan|\bpaid\b/i.test(I));
     if(/\bcek\b|\bgiro\b|\bbg\b/.test(jk)&&!isLunas){const bk=(JK.match(/\bcek\s+([a-z]+)/i)||[])[1]||'';const jt=(JK.match(/\bjt\s+(\d{1,2}\/\d{1,2}(?:\/\d{2,4})?)/i)||[])[1];const clear=(jt&&shDate(jt,c.d))||last||dueD;rep.cheque++;
       recv(tot,clear<c.d?c.d:(dueD<clear?dueD:clear),'cheque','bank',{chqBank:bk?bk[0].toUpperCase()+bk.slice(1):'',chqNo:'',clear:clear<c.d?c.d:clear});return;}
-    if(/sisa|cicil|baru bayar|sudah bayar/.test(jk)&&!isLunas){const a=shAmount(JK);
+    if(/sisa|cicil|baru bayar|sudah bayar|\bbayar\s*rp/.test(jk)&&!isLunas){const left=shSisa(JK),a=left>=0?tot-left:(shPaidSum(JK)||shAmount(JK));
       if(a>0&&a<tot){rep.partial++;recv(a,fixFuture(dates[0]||dueD)>today()?today():fixFuture(dates[0]||dueD),'transfer','bank');rep.open++;rep.openAmt+=tot-a;return;}}
     const payWords=jk+(dm?'':' '+I.toLowerCase());
     const paidLater=isLunas||/trf|transfer|tunai|setor|bayar|cash|\bjw\b|bella|bca|bri|mandiri|cek/.test(payWords)||/^\s*\d{1,2}\/\d{1,2}(\/\d{2,4})?\s*$/.test(c.J);
     if(paidLater){const d=fixFuture(last||dueD);const method=/tunai|cash/.test(payWords)&&!bankish.test(payWords)?'cash':'transfer';
-      rep.paidLater++;recv(tot,d>today()?today():d,method,method==='cash'?'cash':'bank');return;}
+      rep.paidLater++;recv(tot,d>today()?today():d,method,method==='cash'?(/papi/.test(payWords)?'papi':'cash'):'bank');return;}
     // no word about payment at all: the sheet cannot say. Long past due -> counted as paid (setting), listed for checking
     if(SH.assume&&addDaysTo(dueD,30)<today()){rep.assumed.push({row:c.row,nota:c.nota,shop:c.shop,tot});rep.assumedAmt+=tot;entries.find(x=>x.id===id).assumed=true;
       recv(tot,dueD,'cash','cash',{assumed:true,note:'No payment note in the sheet, counted as paid'});return;}
@@ -2103,6 +2128,7 @@ function shParse(rows){
 
 async function shLoad(){
   if(!SH.url||!SH.key)return;
+  if(shOn()&&shScan().length){clearTimeout(SH.timer);await shFlush();if(shOn()&&shScan().length){toast(L('Some changes have not reached the sheet yet. Try again in a moment.','Ada perubahan yang belum masuk ke sheet. Coba lagi sebentar.'));return;}}
   SH.loaded=false;shState('load');
   try{const j=await shCall({action:'read'});
     const prods=JSON.parse(JSON.stringify(DEMO().products)),keep=S.live.setup&&S.live.setup.accts?S.live.setup:null;
@@ -2122,7 +2148,7 @@ async function shConnect(){
   if(!k.trim())return toast(L('Type the key.','Isi kuncinya.'));
   SH.url=u.trim();SH.key=k.trim();lsSet('wb-sheet-url',SH.url);lsSet('wb-sheet-key',SH.key);await shLoad();
 }
-function shDisconnect(){clearTimeout(SH.timer);SH.url='';SH.key='';SH.loaded=false;SH.report=null;SH.sent={};SH.nota={};
+async function shDisconnect(){if(shOn()&&shScan().length){clearTimeout(SH.timer);await shFlush();}clearTimeout(SH.timer);SH.url='';SH.key='';SH.loaded=false;SH.report=null;SH.sent={};SH.nota={};
   try{localStorage.removeItem('wb-sheet-url');localStorage.removeItem('wb-sheet-key');}catch(_){}shState('off');loadBook(true);toast(L('Sheet disconnected. Showing example data.','Sheet diputus. Menampilkan data contoh.'));}
 
 function sheetCard(){
@@ -2151,7 +2177,7 @@ function checkCard(){
   const amt=open.reduce((a,e)=>a+entryTotal(e),0);
   return `<a class="card" href="#check" style="display:flex;gap:16px;align-items:center;justify-content:space-between;padding:18px 22px;margin-bottom:14px;text-decoration:none;color:inherit;border:1px solid var(--warn,#d9a400)">
     <div><span class="micro">${L('Ci Via to check','Untuk dicek Ci Via')}</span>
-    <div style="font-size:18px;margin-top:4px">${L(`${open.length} invoices have no payment written in the sheet`,`${open.length} nota belum ada catatan pembayaran di sheet`)}</div>
+    <div style="font-size:18px;margin-top:4px">${L(open.length===1?'1 invoice has no payment written in the sheet':`${open.length} invoices have no payment written in the sheet`,`${open.length} nota belum ada catatan pembayaran di sheet`)}</div>
     <div class="small">${L(`Counted as paid for now, ${rp(amt)} in total. Tap each one: paid or not paid.`,`Sementara dianggap lunas, total ${rp(amt)}. Pilih satu per satu: sudah bayar atau belum.`)}${all.length>open.length?L(` ${all.length-open.length} done.`,` ${all.length-open.length} sudah dicek.`):''}</div></div>
     <span class="btn primary">${L('Check them','Cek sekarang')}</span></a>`;
 }
@@ -2362,7 +2388,7 @@ function pageCatat(){
     if(f.sub==='cost'&&f.when==='later')body+=`<p class="small" style="margin:-4px 4px 0">${L('Nothing is taken out yet. On that date the app reminds you, and you press Paid.','Belum ada uang keluar. Di tanggal itu aplikasi mengingatkan, lalu tekan Sudah bayar.')}</p>`;
   }
   return `<section class="wrap narrow">${f.editId?`<a class="link" href="#sales">‹ ${L('Back to Sales','Kembali ke Penjualan')}</a>`:`<button class="link" data-act="f-back">‹ ${L('Back','Kembali')}</button>`}
-    <h1 class="h1" style="margin-top:10px">${esc(txTitle(f))}</h1><div class="fform">${body}</div>
+    <h1 class="h1" style="margin-top:10px">${esc(txTitle(f))}</h1>${shOn()&&!((f.kind==='out-stock'&&f.sub==='sell')||(f.kind==='in-money'&&f.sub==='shop'))?`<p class="shwarn">${L('Linked to the Google Sheet: the sheet only keeps sales and payments from shops. This record is not saved there yet, so it disappears when the page reloads.','Tersambung ke Google Sheet: sheet hanya menyimpan penjualan dan pembayaran toko. Catatan ini belum tersimpan di sana, jadi hilang kalau halaman dimuat ulang.')}</p>`:''}<div class="fform">${body}</div>
     <div class="fsave"><span id="f-sum">${fsum(f)}</span><button class="btn primary" data-act="f-save">${L('Save','Simpan')}</button></div><p class="err" id="fErr"></p></section>`;
 }
 async function saveF(){
