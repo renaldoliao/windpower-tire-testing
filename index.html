@@ -759,6 +759,36 @@ table.colt tr.grp td{background:var(--paper);padding-top:16px}
   .collect .sheetwrap{overflow:visible!important}table.colt{min-width:0!important;width:100%!important;font-size:11px}
   table.colt td,table.colt th{padding:6px 8px!important}.printonly{display:block}.collect .h1{font-size:28px}
 }
+#printArea{display:none}
+@page{size:A4;margin:12mm}
+@page land{size:A4 landscape;margin:10mm}
+@media print{
+  body.printing>*:not(#printArea){display:none!important}
+  html,body{background:#fff!important}
+  body.printing #printArea{display:block!important}
+  #printArea.land{page:land}
+  #printArea{font-family:var(--sans),system-ui,sans-serif;font-size:10.5px;line-height:1.35;color:#000;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  #printArea .px-h{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;border-bottom:2px solid #000;padding-bottom:6px;margin-bottom:10px}
+  #printArea h1{font-size:20px;line-height:1.1;margin:2px 0 0;font-weight:600;color:#000}
+  #printArea h2{font-size:12.5px;margin:14px 0 5px;font-weight:600;color:#000;break-after:avoid}
+  #printArea .px-biz,#printArea .px-sub,#printArea .px-date{font-size:10.5px;color:#333}
+  #printArea .px-date{text-align:right;white-space:nowrap}
+  #printArea .px-k{display:flex;border:1px solid #888;margin:0 0 12px}
+  #printArea .px-k div{flex:1;padding:6px 9px;border-left:1px solid #888}#printArea .px-k div:first-child{border-left:0}
+  #printArea .px-k span{display:block;font-size:8.5px;text-transform:uppercase;letter-spacing:.05em;color:#444}
+  #printArea .px-k b{font-size:13px;color:#000}
+  #printArea table{width:100%;border-collapse:collapse;margin:0}
+  #printArea th,#printArea td{border:1px solid #999;padding:3px 5px;text-align:left;vertical-align:top;color:#000;background:#fff}
+  #printArea th{background:#e9e9e9;font-weight:600;font-size:9.5px}
+  #printArea .px-r{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+  #printArea tfoot td{font-weight:700;background:#f1f1f1}
+  #printArea thead{display:table-header-group}#printArea tr{break-inside:avoid}
+  #printArea tr.px-l td{background:#f6e3e3}
+  #printArea tr.px-v td{color:#888;text-decoration:line-through}
+  #printArea .px-e{color:#555;padding:8px}
+  #printArea .px-2{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
+  #printArea .px-foot{margin:8px 0 0;font-size:9px;color:#555}
+}
 </style>
 </head>
 <body>
@@ -1173,6 +1203,7 @@ function pageSales(){
     if(words.every(w=>hay.includes(w)))return true;if(qd.length>=4){const nums=[...(e.lines||[]).map(l=>String(Math.round(n(l.u)))),String(Math.round(entryTotal(e)))];return nums.some(x=>x.includes(qd));}return false;});}
   list.sort((a,b)=>sdt(a)<sdt(b)?-1:sdt(a)>sdt(b)?1:String(a.nota).localeCompare(String(b.nota)));const so=s.sort||'new';if(so==='new')list.reverse();
   else if(so!=='old'){const cc=now(),I0={};list.forEach(e=>I0[e.id]=saleInfo(e,cc));const by={shop:(a,b)=>cname(a.k).localeCompare(cname(b.k)),big:(a,b)=>I0[b.id].tot-I0[a.id].tot,owed:(a,b)=>I0[b.id].open-I0[a.id].open,due:(a,b)=>{const da=I0[a.id].open>0.5?(I0[a.id].o?I0[a.id].o.due:a.d):'9999',db=I0[b.id].open>0.5?(I0[b.id].o?I0[b.id].o.due:b.d):'9999';return da<db?-1:da>db?1:0;}}[so];if(by){list.sort(by);list=list.filter(e=>!e.void).concat(list.filter(e=>e.void));}}
+  S.prs={list,inf,allMonths};
   if(s.view==='inv')return salesByInvoice(list,inf,allMonths);
   let r=0,tq=0,tt=0,tp=0,to=0;
   const cell=(e,f,i,html)=>html;
@@ -1205,7 +1236,7 @@ function pageSales(){
   const head=`<tr><th class="c-no">No</th><th class="c-f">Invoice</th><th class="c-d">Date</th><th class="c-cust">Customer</th><th>Warehouse</th><th>Type</th><th class="num">Qty</th><th class="num">Price each</th><th class="num">Total</th><th>Terms</th><th>Due</th><th class="num">Paid</th><th class="num">Left</th><th>Status</th><th>Received by</th><th>Handed over</th><th>Notes</th><th>Picked up / delivered</th><th>Input by</th><th></th></tr>`;
   return `<section class="wrap wide">${custList()}<datalist id="dl-x"></datalist>
     <div class="pagehead"><div><h1 class="h1">Sales</h1><p class="small">One row per tire, like the Excel. Type straight into any cell. Changes save by themselves.</p></div>
-      <div class="row">${ed?'<button class="btn primary" data-act="sl-new">+ New sale</button>':''}<button class="btn" data-act="sl-export">Download</button></div></div>
+      <div class="row">${ed?'<button class="btn primary" data-act="sl-new">+ New sale</button>':''}<button class="btn" data-act="sl-export">Download</button><button class="btn" data-act="pr-page">${L('Print','Cetak')}</button></div></div>
     ${viewSeg()}
     <div class="toolbar sl-tools"><div class="seg" role="group">${chips}</div>
       ${allMonths||q?`<p class="small" style="align-self:center">${q?L(`Results from every month for "${esc(s.q)}".`,`Hasil dari semua bulan untuk "${esc(s.q)}".`):s.f==='late'?'All late invoices, every month.':s.f==='notout'?'Sold but the tires are still in the warehouse.':'All unpaid invoices, every month.'}</p>`:`<label class="tsel"><span class="micro">Month</span><input type="month" id="sl-month" value="${esc(s.month)}"></label>`}
@@ -1274,7 +1305,7 @@ function salesByInvoice(list,inf,allMonths){const s=S.sl,ed=editable(),c=now(),T
   const chips=[['all','All'],['unpaid','Not fully paid'],['late','Late'],['notout','Not out yet'],['paid','Fully paid']].map(([v,l])=>`<button type="button" data-act="sl-f" data-v="${v}" aria-pressed="${s.f===v}">${l}</button>`).join('');
   return `<section class="wrap wide">
     <div class="pagehead"><div><h1 class="h1">Sales</h1><p class="small">${L('Every sale has two stages that can happen in any order. Cash: has the shop paid? Stock: have the tires gone out? Tap a stage to update it.','Setiap nota menunjukkan dua hal: sudah dibayar atau belum, dan ban sudah keluar atau belum.')}</p></div>
-      <div class="row"><a class="btn" href="#collect">${L('Money to collect, by month','Tagihan per bulan')}</a>${ed?'<button class="btn primary" data-act="f-open" data-v="out-stock" data-sub="sell">+ New sale</button>':''}<button class="btn" data-act="sl-export">Download</button></div></div>
+      <div class="row"><a class="btn" href="#collect">${L('Money to collect, by month','Tagihan per bulan')}</a>${ed?'<button class="btn primary" data-act="f-open" data-v="out-stock" data-sub="sell">+ New sale</button>':''}<button class="btn" data-act="sl-export">Download</button><button class="btn" data-act="pr-page">${L('Print','Cetak')}</button></div></div>
     ${strip}
     ${viewSeg()}
     <div class="toolbar sl-tools"><div class="seg" role="group">${chips}</div>
@@ -1424,10 +1455,11 @@ function pageStock(){
   const going=outAll.map(e=>`<div class="lrow"><div><b>${esc(dm(e.d))}</b>${e.d<T?` <span class="neg">${L('late','telat')}</span>`:''}<span class="small"> · ${esc(cname(e.k))} · ${esc(whName(e.wh||'lpg'))} · ${esc((e.lines||[]).map(l=>`${n(l.q)} ${pShort(l.p)}`).join(', '))}</span></div>${ed?`<span class="row"><button class="btn sm" data-act="went" data-how="pickup" data-id="${e.id}">${L('Picked up','Diambil')}</button><button class="btn sm" data-act="went" data-how="deliver" data-id="${e.id}">${L('Delivered','Dikirim')}</button></span>`:''}</div>`).join('');
   const m=st.month,f=m+'-01',t=iso(new Date(+m.slice(0,4),+m.slice(5,7),0)),pf=st.p&&P[st.p]?st.p:'',Wf=st.wh||'';
   const hist=stockMoves().filter(x=>x.d>=f&&x.d<=t&&(!pf||x.p===pf)&&(!Wf||x.wh===Wf)).reverse();
+  S.prk={ids,c,ws,W,inQ,outQ,s28,comingAll,outAll,hist,m,pf,Wf};
   const histRows=hist.map(x=>`<tr data-act="view" data-id="${x.e.id}" class="click"><td>${esc(dm(x.d))}</td><td>${esc(whName(x.wh))}</td><td>${esc(pShort(x.p))}</td><td>${esc(x.what)}</td><td class="num pos">${x.q>0?'+'+x.q:''}</td><td class="num">${x.q<0?x.q:''}</td><td class="num"><b>${x.balW}</b></td></tr>`).join('');
   return `<section class="wrap">
     <div class="pagehead"><div><h1 class="h1">${L('Stock','Stok')}</h1><p class="small">${L('How many tires are in each warehouse, and what comes in or goes out in the next 7 days.','Berapa ban di tiap gudang, dan yang masuk atau keluar 7 hari ke depan.')}</p></div>
-      ${ed?`<div class="row"><button class="btn primary" data-act="f-open" data-v="in-stock">+ ${L('Stock in','Barang masuk')}</button><button class="btn" data-act="f-open" data-v="out-stock">− ${L('Stock out','Barang keluar')}</button></div>`:''}</div>
+      <div class="row">${ed?`<button class="btn primary" data-act="f-open" data-v="in-stock">+ ${L('Stock in','Barang masuk')}</button><button class="btn" data-act="f-open" data-v="out-stock">− ${L('Stock out','Barang keluar')}</button>`:''}<button class="btn" data-act="pr-page">${L('Print','Cetak')}</button></div></div>
     <div class="sheetwrap"><table class="xl ro"><thead><tr><th>${L('Tire','Ban')}</th>${W.map(w=>`<th class="num">${esc(w.name)}</th>`).join('')}<th class="num">${L('Total','Total')}</th><th class="num">${L('Coming in, 7 days','Akan masuk, 7 hari')}</th><th class="num">${L('Going out, 7 days','Akan keluar, 7 hari')}</th><th>${L('Lasts','Cukup untuk')}</th></tr></thead><tbody>${rows}</tbody></table></div>
     <div class="hgrid2" style="margin-top:14px">
       <div class="card list"><div class="chead" style="padding-top:18px;margin-bottom:0"><h2 class="ch">${L('Coming in','Akan masuk')}</h2><span class="small">${L('From Jakarta','Dari Jakarta')}</span></div>${coming||`<p class="small" style="padding-block:14px">${L('Nothing planned. Use Stock in, "Will arrive on".','Belum ada. Pakai Barang masuk, "Akan datang tanggal".')}</p>`}</div>
@@ -1447,9 +1479,10 @@ function pageCosts(){
   const s=S.cs,m=s.month,list=D().entries.filter(e=>e.t==='expense'&&e.stage!=='planned'&&e.d.slice(0,7)===m).sort((a,b)=>a.d<b.d?1:-1);
   const tot=list.reduce((a,e)=>a+n(e.a),0),by={};list.forEach(e=>by[e.cat||'Other']=(by[e.cat||'Other']||0)+n(e.a));
   const mx=Math.max(1,...Object.values(by)),bars=Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div class="hb"><span class="hn">${esc(k)}</span><span class="tr"><i class="fl" style="width:${v/mx*100}%"></i></span><span class="hv">${esc(fmtShort(v))}</span></div>`).join('');
+  S.prc={list,tot,by,m};
   const rows=list.map(e=>`<button type="button" class="txn" data-act="view" data-id="${e.id}"><span class="tk">${esc(fd(e.d))}</span><span class="tdsc">${esc(e.cat||'Other')}${e.note?` · ${esc(e.note)}`:''}<span class="small"> · ${L('paid by','dibayar')} ${esc(holder(e.acct))}</span></span><span class="tamt">${esc(rp(e.a))}</span></button>`).join('');
   return `<section class="wrap">
-    <div class="pagehead"><div><h1 class="h1">${L('Costs','Biaya')}</h1><p class="small">${L('Everything spent to run the business: fuel, wages, rent, electricity. Tap a cost to change it.','Semua pengeluaran usaha: bensin, gaji, sewa, listrik. Ketuk untuk mengubah.')}</p></div>${editable()?`<button class="btn primary" data-act="f-open" data-v="out-money">+ ${L('Add a cost','Tambah biaya')}</button>`:''}</div>
+    <div class="pagehead"><div><h1 class="h1">${L('Costs','Biaya')}</h1><p class="small">${L('Everything spent to run the business: fuel, wages, rent, electricity. Tap a cost to change it.','Semua pengeluaran usaha: bensin, gaji, sewa, listrik. Ketuk untuk mengubah.')}</p></div><div class="row">${editable()?`<button class="btn primary" data-act="f-open" data-v="out-money">+ ${L('Add a cost','Tambah biaya')}</button>`:''}<button class="btn" data-act="pr-page">${L('Print','Cetak')}</button></div></div>
     ${billsCard(false)}
     <div class="row" style="margin-top:18px;align-items:end"><label class="tsel"><span class="micro">${L('Month','Bulan')}</span><input type="month" id="cs-month" value="${esc(m)}"></label><p style="margin:0 0 6px auto;font-size:15px">${L('Total','Total')} <b>${esc(rp(tot))}</b></p></div>
     <div class="hgrid2" style="margin-top:14px;align-items:start">
@@ -1493,6 +1526,7 @@ function pageCash(){
   const A=accts().map(a=>({a,v:c.bal[a.id]||0})),mx=Math.max(1,...A.map(x=>x.v));
   const cards=A.map(({a,v})=>{const fl=v>0.5&&isCollector(a.id);return `<button type="button" class="place${s.acct===a.id?' on':''}" data-act="cx-acct" data-v="${a.id}"><span class="micro">${esc(a.name)}</span><span class="kv${v<0?' neg':''}">${esc(fmtShort(v))}</span><span class="bar"><i style="width:${Math.max(0,v/mx*100)}%"${fl?' class="s-late"':''}></i></span><span class="small">${fl?'<span class="neg">Not handed over yet</span>':BANKISH.test(a.name+a.id)?'Bank':'Cash'}</span></button>`;}).join('');
   const inM=shown.filter(x=>x.a>0).reduce((a,x)=>a+x.a,0),outM=-shown.filter(x=>x.a<0).reduce((a,x)=>a+x.a,0);
+  S.prm={A,shown,inM,outM,acct:s.acct,pending:c.pending,m};
   const rows=shown.filter(x=>s.acct||x.e.t!=='transfer'||true).map(x=>`<tr class="click" data-act="${x.e.t==='sale'?'cx-sale':'view'}" data-id="${x.e.id}"><td>${esc(dm(x.d))}</td><td>${esc(x.what)}</td><td>${esc(aname(x.acct))}</td><td class="num pos">${x.a>0?fmt(x.a):''}</td><td class="num">${x.a<0?fmt(-x.a):''}</td>${s.acct?`<td class="num"><b>${fmt(x.bal)}</b></td>`:''}</tr>`).join('');
   const mvf=s.move,move=ed&&mvf?`<div class="card pp" style="margin-top:14px"><div class="pp-h"><b>Move money</b><span class="small">For example Papi or Via hands cash over to BCA Bella.</span></div><div class="pp-f">
     <label class="tsel"><span class="micro">From</span><select data-mv="from">${acctOptions(mvf.from)}</select></label><label class="tsel"><span class="micro">To</span><select data-mv="to">${acctOptions(mvf.to)}</select></label>
@@ -1502,7 +1536,7 @@ function pageCash(){
   const chq=c.pending.length?`<div class="card list" style="margin-top:14px"><div class="chead" style="padding-top:18px;margin-bottom:0"><h2 class="ch">Cheques waiting to clear</h2><span class="small">${esc(rp(c.pending.reduce((a,e)=>a+n(e.a),0)))}. Not counted as money yet.</span></div>${c.pending.map(e=>`<div class="lrow"><span>${esc(cname(e.k))} · ${esc(e.chqBank||'')} ${esc(e.chqNo||'')} · clears ${esc(nice(e.clear))}</span><b>${esc(rp(e.a))}</b></div>`).join('')}</div>`:'';
   return `<section class="wrap">
     <div class="pagehead"><div><h1 class="h1">${L('Money','Uang')}</h1><p class="small">${L('What each person and bank holds, and every rupiah in and out.','Uang yang dipegang tiap orang dan bank, dan setiap rupiah masuk dan keluar.')}</p></div>
-      ${ed?`<div class="row"><button class="btn primary" data-act="f-open" data-v="in-money">+ ${L('Money in','Uang masuk')}</button><button class="btn" data-act="f-open" data-v="out-money">− ${L('Money out','Uang keluar')}</button></div>`:''}</div>
+      <div class="row">${ed?`<button class="btn primary" data-act="f-open" data-v="in-money">+ ${L('Money in','Uang masuk')}</button><button class="btn" data-act="f-open" data-v="out-money">− ${L('Money out','Uang keluar')}</button>`:''}<button class="btn" data-act="pr-page">${L('Print','Cetak')}</button></div></div>
     <div class="places">${cards}</div>${move}${chq}
     <div class="toolbar"><label class="tsel"><span class="micro">Month</span><input type="month" id="cx-month" value="${esc(m)}"></label>
       <label class="tsel"><span class="micro">Place</span><select id="cx-acct"><option value="">Everywhere</option>${acctOptions(s.acct)}</select></label>
@@ -1920,6 +1954,73 @@ function pageCollect(){
       <tfoot><tr><td colspan="${cols-2}">${L('Total','Total')}</td><td class="num"><b>${fmt(tot)}</b></td><td></td></tr></tfoot></table></div>
     <p class="small printonly">${L('Printed','Dicetak')} ${esc(fd(T))}</p>
   </section>`;}
+/* -------- clean printouts of Sales, Stock, Costs and Money (for paper) -------- */
+function printArea(){let el=document.getElementById('printArea');if(!el){el=document.createElement('div');el.id='printArea';document.body.appendChild(el);}return el;}
+const prLong=d=>parseD(d).toLocaleDateString(LOC(),{day:'numeric',month:'long',year:'numeric'});
+function prHead(title,sub){const biz=(D().setup&&D().setup.name)||'Windpower Books',t=new Date();
+  return `<div class="px-h"><div><div class="px-biz">${esc(biz)}</div><h1>${esc(title)}</h1>${sub?`<div class="px-sub">${esc(sub)}</div>`:''}</div><div class="px-date">${L('Printed','Dicetak')} ${esc(prLong(today()))}<br>${esc(t.toLocaleTimeString(LOC(),{hour:'2-digit',minute:'2-digit'}))}</div></div>`;}
+const prKpis=a=>`<div class="px-k">${a.map(([l,v])=>`<div><span>${esc(l)}</span><b>${esc(v)}</b></div>`).join('')}</div>`;
+const prTable=(head,rows,foot,empty)=>`<table><thead><tr>${head}</tr></thead><tbody>${rows||`<tr><td colspan="40" class="px-e">${esc(empty||L('Nothing here.','Tidak ada.'))}</td></tr>`}</tbody>${foot?`<tfoot><tr>${foot}</tr></tfoot>`:''}</table>`;
+const prFoot=()=>`<p class="px-foot">${L('All amounts in Rupiah.','Semua jumlah dalam Rupiah.')}</p>`;
+function payText(e,I){return plain(payPill(e,I)).replace(/▾/g,'').replace(/\s+/g,' ').trim();}
+function goText(e){if(e.void)return '';if(e.stage==='planned')return `${L('Not out yet','Belum keluar')} · ${L('plan','rencana')} ${dm(e.d)}`;return `${e.go==='deliver'?L('Delivered','Dikirim'):L('Picked up','Diambil')} ${dm(e.d)}`;}
+
+function prSales(){const P=S.prs;if(!P)return '';const s=S.sl;let tt=0,tp=0,to=0,nl=0,lt=0,cnt=0;
+  const fl={unpaid:L('Not fully paid','Belum lunas'),late:L('Late','Telat'),notout:L('Not out yet','Belum keluar'),paid:L('Fully paid','Lunas')}[s.f];
+  const scope=s.q?L(`Search "${s.q}", all months`,`Pencarian "${s.q}", semua bulan`):P.allMonths?L('All months','Semua bulan'):monthLabel(s.month+'-01');
+  const rows=P.list.map((e,i)=>{const I=P.inf[e.id];if(!e.void){cnt++;tt+=I.tot;tp+=I.paid;to+=I.open;if(I.st==='late'){nl++;lt+=I.open;}}
+    const tires=(e.lines||[]).map(l=>`${n(l.q)} ${pShort(l.p)}`).join(', ');
+    return `<tr class="${e.void?'px-v':I.st==='late'?'px-l':''}"><td class="px-r">${i+1}</td><td>${esc(e.nota||'')}</td><td>${esc(dm(sdt(e)))}</td><td><b>${esc(e.void?'VOID':cname(e.k))}</b></td><td>${esc(tires)}</td><td>${esc(e.void?'':whName(e.wh||'lpg'))}</td><td class="px-r">${e.void?'':fmt(I.tot)}</td><td class="px-r">${e.void?'':fmt(I.paid)}</td><td class="px-r"><b>${e.void||I.open<0.5?'':fmt(I.open)}</b></td><td>${esc(e.void?'':payText(e,I))}</td><td>${esc(goText(e))}</td></tr>`;}).join('');
+  return prHead(L('Sales','Penjualan'),scope+(fl?' · '+fl:''))+
+    prKpis([[L('Invoices','Nota'),String(cnt)],[L('Total sales','Total penjualan'),rp(tt)],[L('Paid','Sudah dibayar'),rp(tp)],[L('Still owed','Sisa piutang'),rp(to)],[L('Late','Telat'),nl?`${nl} · ${rp(lt)}`:'0']])+
+    prTable(`<th class="px-r">No</th><th>${L('Invoice','Nota')}</th><th>${L('Date','Tgl')}</th><th>${L('Shop','Toko')}</th><th>${L('Tires','Ban')}</th><th>${L('Warehouse','Gudang')}</th><th class="px-r">Total</th><th class="px-r">${L('Paid','Dibayar')}</th><th class="px-r">${L('Still owed','Sisa')}</th><th>${L('Payment','Pembayaran')}</th><th>${L('Tires out','Ban keluar')}</th>`,
+      rows,`<td colspan="6">${cnt} ${L(cnt===1?'invoice':'invoices','nota')}</td><td class="px-r">${fmt(tt)}</td><td class="px-r">${fmt(tp)}</td><td class="px-r">${fmt(to)}</td><td colspan="2"></td>`,L('No sales here.','Tidak ada penjualan.'))+prFoot();}
+
+function prStock(){const P=S.prk;if(!P)return '';const Pr=D().products,T=today();let tq=0;const wt={};
+  const lasts=(q,wk)=>q<0?L('Below zero','Di bawah nol'):wk==null?'-':wk<1.5?L(`About ${Math.max(1,Math.round(wk*7))} days. Order now.`,`Sekitar ${Math.max(1,Math.round(wk*7))} hari. Pesan sekarang.`):L(`About ${Math.round(wk)} weeks`,`Sekitar ${Math.round(wk)} minggu`);
+  const now1=P.ids.map(id=>{const q=(P.c.st[id]||{q:0}).q,perWk=(P.s28[id]||0)/4,wk=perWk>0?q/perWk:null;tq+=q;P.W.forEach(w=>wt[w.id]=(wt[w.id]||0)+n(P.ws[id+'|'+w.id]));
+    return `<tr><td><b>${esc(pShort(id))}</b></td><td>${esc((Pr[id]||{}).size||'')}</td>${P.W.map(w=>`<td class="px-r">${n(P.ws[id+'|'+w.id])}</td>`).join('')}<td class="px-r"><b>${q}</b></td><td class="px-r">${P.inQ[id]?'+'+P.inQ[id]:'0'}</td><td class="px-r">${P.outQ[id]?'-'+P.outQ[id]:'0'}</td><td>${esc(lasts(q,wk))}</td></tr>`;}).join('');
+  const inRows=P.comingAll.map(e=>`<tr><td>${esc(dm(e.eta||e.d))}${(e.eta||e.d)<T?' ('+L('late','telat')+')':''}</td><td>${esc(whName(e.wh||'lpg'))}</td><td>${esc((e.lines||[]).map(l=>`${n(l.qd)} ${pShort(l.p)}`).join(', '))}</td><td>${esc(e.nota?'DO '+e.nota:'')}</td></tr>`).join('');
+  const outRows=P.outAll.map(e=>`<tr><td>${esc(dm(e.d))}${e.d<T?' ('+L('late','telat')+')':''}</td><td>${esc(cname(e.k))}</td><td>${esc(whName(e.wh||'lpg'))}</td><td>${esc((e.lines||[]).map(l=>`${n(l.q)} ${pShort(l.p)}`).join(', '))}</td><td>${esc(e.nota||'')}</td></tr>`).join('');
+  const hf=[monthLabel(P.m+'-01'),P.Wf?whName(P.Wf):L('Both warehouses','Semua gudang'),P.pf?pShort(P.pf):L('All tires','Semua ban')].join(' · ');
+  let hin=0,hout=0;const hRows=P.hist.map(x=>{if(x.q>0)hin+=x.q;else hout-=x.q;return `<tr><td>${esc(dm(x.d))}</td><td>${esc(whName(x.wh))}</td><td>${esc(pShort(x.p))}</td><td>${esc(x.what)}</td><td class="px-r">${x.q>0?'+'+x.q:''}</td><td class="px-r">${x.q<0?x.q:''}</td><td class="px-r"><b>${x.balW}</b></td></tr>`;}).join('');
+  return prHead(L('Stock','Stok'),L('Tires in each warehouse today','Ban di tiap gudang hari ini'))+
+    prKpis([[L('Tires in stock','Ban di gudang'),String(tq)],...P.W.map(w=>[w.name,String(wt[w.id]||0)])])+
+    prTable(`<th>${L('Tire','Ban')}</th><th>${L('Size','Ukuran')}</th>${P.W.map(w=>`<th class="px-r">${esc(w.name)}</th>`).join('')}<th class="px-r">Total</th><th class="px-r">${L('Coming in, 7 days','Akan masuk, 7 hari')}</th><th class="px-r">${L('Going out, 7 days','Akan keluar, 7 hari')}</th><th>${L('Lasts','Cukup untuk')}</th>`,now1,
+      `<td colspan="2">Total</td>${P.W.map(w=>`<td class="px-r">${wt[w.id]||0}</td>`).join('')}<td class="px-r">${tq}</td><td colspan="3"></td>`)+
+    `<div class="px-2"><div><h2>${L('Coming in from Jakarta','Akan masuk dari Jakarta')}</h2>${prTable(`<th>${L('Date','Tgl')}</th><th>${L('Warehouse','Gudang')}</th><th>${L('Tires','Ban')}</th><th>DO</th>`,inRows,'',L('Nothing planned.','Belum ada.'))}</div>
+      <div><h2>${L('Going out to shops','Akan keluar ke toko')}</h2>${prTable(`<th>${L('Date','Tgl')}</th><th>${L('Shop','Toko')}</th><th>${L('Warehouse','Gudang')}</th><th>${L('Tires','Ban')}</th><th>${L('Invoice','Nota')}</th>`,outRows,'',L('Nothing planned.','Belum ada.'))}</div></div>`+
+    `<h2>${L('What moved','Riwayat stok')} · ${esc(hf)}</h2>`+prTable(`<th>${L('Date','Tgl')}</th><th>${L('Warehouse','Gudang')}</th><th>${L('Tire','Ban')}</th><th>${L('What happened','Kejadian')}</th><th class="px-r">${L('In','Masuk')}</th><th class="px-r">${L('Out','Keluar')}</th><th class="px-r">${L('Left there','Sisa di sana')}</th>`,hRows,
+      `<td colspan="4">Total</td><td class="px-r">${hin?'+'+hin:''}</td><td class="px-r">${hout?'-'+hout:''}</td><td></td>`,L('Nothing moved this month.','Tidak ada pergerakan bulan ini.'));}
+
+function prCosts(){const P=S.prc;if(!P)return '';const T=today(),bills=now().bills.slice().sort((a,b)=>a.d<b.d?-1:1),bt=bills.reduce((a,e)=>a+n(e.a),0);
+  const bRows=bills.map(e=>`<tr><td>${esc(dm(e.d))}${e.d<T?' ('+L('late','telat')+')':''}</td><td>${esc(e.cat||'Other')}</td><td>${esc(e.note||'')}</td><td>${esc(aname(e.acct))}</td><td class="px-r">${fmt(n(e.a))}</td></tr>`).join('');
+  const rows=P.list.slice().reverse().map(e=>`<tr><td>${esc(dm(e.d))}</td><td>${esc(e.cat||'Other')}</td><td>${esc(e.note||'')}</td><td>${esc(holder(e.acct))}</td><td class="px-r">${fmt(n(e.a))}</td></tr>`).join('');
+  const kinds=Object.entries(P.by).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<tr><td>${esc(k)}</td><td class="px-r">${fmt(v)}</td><td class="px-r">${P.tot?Math.round(v/P.tot*100):0}%</td></tr>`).join('');
+  return prHead(L('Costs','Biaya'),monthLabel(P.m+'-01'))+
+    prKpis([[L('Costs this month','Biaya bulan ini'),rp(P.tot)],[L('Entries','Catatan'),String(P.list.length)],[L('Bills still to pay','Tagihan belum dibayar'),rp(bt)]])+
+    `<h2>${L('Costs paid','Biaya yang dibayar')}</h2>`+prTable(`<th>${L('Date','Tgl')}</th><th>${L('Kind','Jenis')}</th><th>${L('Note','Catatan')}</th><th>${L('Paid by','Dibayar oleh')}</th><th class="px-r">${L('Amount','Jumlah')}</th>`,rows,`<td colspan="4">Total</td><td class="px-r">${fmt(P.tot)}</td>`,L('No costs this month.','Belum ada biaya bulan ini.'))+
+    `<div class="px-2"><div><h2>${L('By kind','Per jenis')}</h2>${prTable(`<th>${L('Kind','Jenis')}</th><th class="px-r">${L('Amount','Jumlah')}</th><th class="px-r">%</th>`,kinds,`<td>Total</td><td class="px-r">${fmt(P.tot)}</td><td class="px-r">100%</td>`,L('Nothing yet.','Belum ada.'))}</div>
+      <div><h2>${L('Bills still to pay','Tagihan yang belum dibayar')}</h2>${prTable(`<th>${L('Due','Jatuh tempo')}</th><th>${L('Kind','Jenis')}</th><th>${L('Note','Catatan')}</th><th>${L('From','Dari')}</th><th class="px-r">${L('Amount','Jumlah')}</th>`,bRows,bills.length?`<td colspan="4">Total</td><td class="px-r">${fmt(bt)}</td>`:'',L('No bills waiting.','Tidak ada tagihan.'))}</div></div>`+prFoot();}
+
+function prCash(){const P=S.prm;if(!P)return '';const tot=P.A.reduce((a,x)=>a+x.v,0);
+  const bRows=P.A.map(({a,v})=>`<tr><td><b>${esc(a.name)}</b></td><td>${BANKISH.test(a.name+a.id)?L('Bank','Bank'):L('Cash','Tunai')}</td><td>${v>0.5&&isCollector(a.id)?L('Not handed over yet','Belum disetor'):''}</td><td class="px-r"><b>${fmt(v)}</b></td></tr>`).join('');
+  const cq=P.pending.map(e=>`<tr><td>${esc(cname(e.k))}</td><td>${esc([e.chqBank,e.chqNo].filter(Boolean).join(' '))}</td><td>${esc(dm(e.clear))}</td><td class="px-r">${fmt(n(e.a))}</td></tr>`).join('');
+  const rows=P.shown.slice().reverse().map(x=>`<tr><td>${esc(dm(x.d))}</td><td>${esc(x.what)}</td><td>${esc(aname(x.acct))}</td><td class="px-r">${x.a>0?fmt(x.a):''}</td><td class="px-r">${x.a<0?fmt(-x.a):''}</td>${P.acct?`<td class="px-r"><b>${fmt(x.bal)}</b></td>`:''}</tr>`).join('');
+  const where=P.acct?aname(P.acct):L('Everywhere','Semua tempat');
+  return prHead(L('Money','Uang'),`${monthLabel(P.m+'-01')} · ${where}`)+
+    prKpis([[L('Money now','Uang sekarang'),rp(tot)],[L('In this month','Masuk bulan ini'),rp(P.inM)],[L('Out this month','Keluar bulan ini'),rp(P.outM)]])+
+    `<div class="px-2"><div><h2>${L('Who holds the money','Uang dipegang siapa')}</h2>${prTable(`<th>${L('Place','Tempat')}</th><th>${L('Kind','Jenis')}</th><th></th><th class="px-r">${L('Balance','Saldo')}</th>`,bRows,`<td colspan="3">Total</td><td class="px-r">${fmt(tot)}</td>`)}</div>
+      ${cq?`<div><h2>${L('Cheques waiting to clear','Giro belum cair')}</h2>${prTable(`<th>${L('From','Dari')}</th><th>${L('Bank and no.','Bank dan no.')}</th><th>${L('Clears','Cair')}</th><th class="px-r">${L('Amount','Jumlah')}</th>`,cq)}<p class="px-foot">${L('Not counted as money yet.','Belum dihitung sebagai uang.')}</p></div>`:''}</div>`+
+    `<h2>${L('Every rupiah in and out','Semua uang masuk dan keluar')} · ${esc(monthLabel(P.m+'-01'))} · ${esc(where)}</h2>`+
+    prTable(`<th>${L('Date','Tgl')}</th><th>${L('What','Keterangan')}</th><th>${L('Where','Di mana')}</th><th class="px-r">${L('In','Masuk')}</th><th class="px-r">${L('Out','Keluar')}</th>${P.acct?`<th class="px-r">${L('Balance','Saldo')}</th>`:''}`,rows,
+      `<td colspan="3">Total</td><td class="px-r">${fmt(P.inM)}</td><td class="px-r">${fmt(P.outM)}</td>${P.acct?'<td></td>':''}`,L('No money moved this month.','Tidak ada uang bergerak bulan ini.'))+prFoot();}
+
+const PRINT={sales:prSales,stock:prStock,costs:prCosts,cash:prCash};
+function fillPrint(r){const b=PRINT[r];if(!b)return false;try{PAGES[r]();}catch(_){}const el=printArea();el.className=r==='sales'?'land':'';el.innerHTML=b();if(S.lang==='id')translateTree(el);document.body.classList.add('printing');return true;}
+function printPage(){if(!fillPrint(route())){window.print();return;}setTimeout(()=>window.print(),40);}
+window.addEventListener('beforeprint',()=>{if(!document.body.classList.contains('printing'))fillPrint(route());});
+window.addEventListener('afterprint',()=>{document.body.classList.remove('printing');const el=document.getElementById('printArea');if(el)el.innerHTML='';});
 /* -------- the four simple forms -------- */
 const TX=[
   ['out-stock','sell','Sold tires','Jual ban','A shop bought tires. Money now or later, tires now or later.','Toko beli ban. Uang sekarang atau nanti, ban sekarang atau nanti.'],
@@ -2126,6 +2227,7 @@ document.addEventListener('click',async ev=>{const b=ev.target.closest('[data-ac
   if(act==='sl-go'){const e=D().entries.find(x=>x.id===b.dataset.id);if(e){const to=e.go==='deliver'?'pickup':'deliver';ask(L(`Change invoice ${esc(e.nota)} from ${e.go==='deliver'?'delivered':'picked up'} to <b>${to==='deliver'?'delivered':'picked up'}</b>? Stock does not change.`,`Ubah nota ${esc(e.nota)} dari ${e.go==='deliver'?'dikirim':'diambil'} jadi <b>${to==='deliver'?'dikirim':'diambil'}</b>? Stok tidak berubah.`),L('Yes, change','Ya, ubah'),async()=>{const c=clone(e);c.go=to;S.sl.flash=e.id;markNew(e.id,'upd');await saveEntry(c);});}return;}
   if(act==='bill-paid'){await markBillPaid(b.dataset.id);return;}
   if(act==='co-print'){window.print();return;}
+  if(act==='pr-page'){printPage();return;}
   if(act==='co-group'){S.co.group=b.dataset.v;render();return;}
   if(act==='co-late'){S.co.late=b.checked;render();return;}
   if(act==='sl-sort'){S.sl.sort=b.dataset.v;render();return;}
