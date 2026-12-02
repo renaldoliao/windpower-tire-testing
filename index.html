@@ -759,6 +759,39 @@ table.colt tr.grp td{background:var(--paper);padding-top:16px}
   .collect .sheetwrap{overflow:visible!important}table.colt{min-width:0!important;width:100%!important;font-size:11px}
   table.colt td,table.colt th{padding:6px 8px!important}.printonly{display:block}.collect .h1{font-size:28px}
 }
+.chk th,.chk td{padding:12px 16px;vertical-align:top}
+#printArea{display:none}
+@page{size:A4;margin:12mm}
+@page land{size:A4 landscape;margin:10mm}
+@media print{
+  body.printing>*:not(#printArea){display:none!important}
+  html,body{background:#fff!important}
+  body.printing #printArea{display:block!important}
+  #printArea.land{page:land}
+  #printArea{font-family:var(--sans),system-ui,sans-serif;font-size:10.5px;line-height:1.35;color:#000;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  #printArea .px-h{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;border-bottom:2px solid #000;padding-bottom:6px;margin-bottom:10px}
+  #printArea h1{font-size:20px;line-height:1.1;margin:2px 0 0;font-weight:600;color:#000}
+  #printArea h2{font-size:12.5px;margin:14px 0 5px;font-weight:600;color:#000;break-after:avoid}
+  #printArea .px-biz,#printArea .px-sub,#printArea .px-date{font-size:10.5px;color:#333}
+  #printArea .px-date{text-align:right;white-space:nowrap}
+  #printArea .px-k{display:flex;border:1px solid #888;margin:0 0 12px}
+  #printArea .px-k div{flex:1;padding:6px 9px;border-left:1px solid #888}#printArea .px-k div:first-child{border-left:0}
+  #printArea .px-k span{display:block;font-size:8.5px;text-transform:uppercase;letter-spacing:.05em;color:#444}
+  #printArea .px-k b{font-size:13px;color:#000}
+  #printArea table{width:100%;border-collapse:collapse;margin:0}
+  #printArea th,#printArea td{border:1px solid #999;padding:3px 5px;text-align:left;vertical-align:top;color:#000;background:#fff}
+  #printArea th{background:#e9e9e9;font-weight:600;font-size:9.5px}
+  #printArea .px-r{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+  #printArea tfoot td{font-weight:700;background:#f1f1f1}
+  #printArea thead{display:table-header-group}#printArea tr{break-inside:avoid}
+  #printArea tr.px-l td{background:#f6e3e3}
+  #printArea tr.px-v td{color:#888;text-decoration:line-through}
+  #printArea .px-e{color:#555;padding:8px}
+  #printArea .px-2{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
+  #printArea .px-foot{margin:8px 0 0;font-size:9px;color:#555}
+}
+.shwarn{background:color-mix(in srgb,var(--loss) 8%,var(--sheet));border-radius:18px;padding:12px 16px;font-size:14px;line-height:1.45;margin:12px 0 0}
+.needdata{display:flex;flex-direction:column;justify-content:center;min-height:160px}
 </style>
 </head>
 <body>
@@ -1048,7 +1081,7 @@ function status(o){const t=today();if(o.due<t){const k=daysBetween(o.due,t);retu
 const stTag=o=>{const s=status(o);return `<span class="tag ${s.late?'late':'ok'}">${s.txt}</span>`;};
 
 /* ---------- storage: mockup only, everything lives in this browser tab ---------- */
-const changed=()=>{S.ver++;S.cache={};schedule();return Promise.resolve();};
+const changed=()=>{S.ver++;S.cache={};schedule();shSoon();return Promise.resolve();};
 const store={
   saveEntry:e=>{const L=S.live.entries,i=L.findIndex(x=>x.id===e.id);if(i>=0)L[i]=e;else L.push(e);return changed();},
   deleteEntry:id=>{S.live.entries=S.live.entries.filter(x=>x.id!==id);return changed();},
@@ -1110,7 +1143,9 @@ function describe(e,c){
 }
 function lastPrice(k,p){if(!k||!p)return 0;const L=D().entries;for(let i=L.length-1;i>=0;i--){const e=L[i];if(e.t==='sale'&&e.k===k&&!e.void&&!e.claim){const l=(e.lines||[]).find(x=>x.p===p&&n(x.q)>0);if(l)return n(l.u);}}return 0;}
 function nextNota(){
-  let best=null;for(const e of D().entries){if(e.t!=='sale'||!e.nota)continue;const m=String(e.nota).match(/^(\D*)(\d+)(\D*)$/);if(!m)continue;const v=parseInt(m[2],10);if(!best||v>best.v)best={v,m};}
+  /* plain numbers like 00707 win over stray ones like "Aeolus 016152" that were typed into the wrong book */
+  let best=null,plain=null;for(const e of D().entries){if(e.t!=='sale'||!e.nota)continue;const m=String(e.nota).trim().match(/^(\D*)(\d+)(\D*)$/);if(!m)continue;const v=parseInt(m[2],10);if(!best||v>best.v)best={v,m};if(!m[1]&&!m[3]&&(!plain||v>plain.v))plain={v,m};}
+  if(plain)best=plain;
   if(!best)return '';return best.m[1]+String(best.v+1).padStart(best.m[2].length,'0')+best.m[3];
 }
 function lastSupplier(){const L=D().entries;for(let i=L.length-1;i>=0;i--)if(L[i].t==='purchase'&&L[i].k)return cname(L[i].k);return 'Windpower Jakarta';}
@@ -1173,6 +1208,7 @@ function pageSales(){
     if(words.every(w=>hay.includes(w)))return true;if(qd.length>=4){const nums=[...(e.lines||[]).map(l=>String(Math.round(n(l.u)))),String(Math.round(entryTotal(e)))];return nums.some(x=>x.includes(qd));}return false;});}
   list.sort((a,b)=>sdt(a)<sdt(b)?-1:sdt(a)>sdt(b)?1:String(a.nota).localeCompare(String(b.nota)));const so=s.sort||'new';if(so==='new')list.reverse();
   else if(so!=='old'){const cc=now(),I0={};list.forEach(e=>I0[e.id]=saleInfo(e,cc));const by={shop:(a,b)=>cname(a.k).localeCompare(cname(b.k)),big:(a,b)=>I0[b.id].tot-I0[a.id].tot,owed:(a,b)=>I0[b.id].open-I0[a.id].open,due:(a,b)=>{const da=I0[a.id].open>0.5?(I0[a.id].o?I0[a.id].o.due:a.d):'9999',db=I0[b.id].open>0.5?(I0[b.id].o?I0[b.id].o.due:b.d):'9999';return da<db?-1:da>db?1:0;}}[so];if(by){list.sort(by);list=list.filter(e=>!e.void).concat(list.filter(e=>e.void));}}
+  S.prs={list,inf,allMonths};
   if(s.view==='inv')return salesByInvoice(list,inf,allMonths);
   let r=0,tq=0,tt=0,tp=0,to=0;
   const cell=(e,f,i,html)=>html;
@@ -1205,7 +1241,7 @@ function pageSales(){
   const head=`<tr><th class="c-no">No</th><th class="c-f">Invoice</th><th class="c-d">Date</th><th class="c-cust">Customer</th><th>Warehouse</th><th>Type</th><th class="num">Qty</th><th class="num">Price each</th><th class="num">Total</th><th>Terms</th><th>Due</th><th class="num">Paid</th><th class="num">Left</th><th>Status</th><th>Received by</th><th>Handed over</th><th>Notes</th><th>Picked up / delivered</th><th>Input by</th><th></th></tr>`;
   return `<section class="wrap wide">${custList()}<datalist id="dl-x"></datalist>
     <div class="pagehead"><div><h1 class="h1">Sales</h1><p class="small">One row per tire, like the Excel. Type straight into any cell. Changes save by themselves.</p></div>
-      <div class="row">${ed?'<button class="btn primary" data-act="sl-new">+ New sale</button>':''}<button class="btn" data-act="sl-export">Download</button></div></div>
+      <div class="row">${ed?'<button class="btn primary" data-act="sl-new">+ New sale</button>':''}<button class="btn" data-act="sl-export">Download</button><button class="btn" data-act="pr-page">${L('Print','Cetak')}</button></div></div>
     ${viewSeg()}
     <div class="toolbar sl-tools"><div class="seg" role="group">${chips}</div>
       ${allMonths||q?`<p class="small" style="align-self:center">${q?L(`Results from every month for "${esc(s.q)}".`,`Hasil dari semua bulan untuk "${esc(s.q)}".`):s.f==='late'?'All late invoices, every month.':s.f==='notout'?'Sold but the tires are still in the warehouse.':'All unpaid invoices, every month.'}</p>`:`<label class="tsel"><span class="micro">Month</span><input type="month" id="sl-month" value="${esc(s.month)}"></label>`}
@@ -1274,7 +1310,7 @@ function salesByInvoice(list,inf,allMonths){const s=S.sl,ed=editable(),c=now(),T
   const chips=[['all','All'],['unpaid','Not fully paid'],['late','Late'],['notout','Not out yet'],['paid','Fully paid']].map(([v,l])=>`<button type="button" data-act="sl-f" data-v="${v}" aria-pressed="${s.f===v}">${l}</button>`).join('');
   return `<section class="wrap wide">
     <div class="pagehead"><div><h1 class="h1">Sales</h1><p class="small">${L('Every sale has two stages that can happen in any order. Cash: has the shop paid? Stock: have the tires gone out? Tap a stage to update it.','Setiap nota menunjukkan dua hal: sudah dibayar atau belum, dan ban sudah keluar atau belum.')}</p></div>
-      <div class="row"><a class="btn" href="#collect">${L('Money to collect, by month','Tagihan per bulan')}</a>${ed?'<button class="btn primary" data-act="f-open" data-v="out-stock" data-sub="sell">+ New sale</button>':''}<button class="btn" data-act="sl-export">Download</button></div></div>
+      <div class="row"><a class="btn" href="#collect">${L('Money to collect, by month','Tagihan per bulan')}</a>${ed?'<button class="btn primary" data-act="f-open" data-v="out-stock" data-sub="sell">+ New sale</button>':''}<button class="btn" data-act="sl-export">Download</button><button class="btn" data-act="pr-page">${L('Print','Cetak')}</button></div></div>
     ${strip}
     ${viewSeg()}
     <div class="toolbar sl-tools"><div class="seg" role="group">${chips}</div>
@@ -1424,10 +1460,11 @@ function pageStock(){
   const going=outAll.map(e=>`<div class="lrow"><div><b>${esc(dm(e.d))}</b>${e.d<T?` <span class="neg">${L('late','telat')}</span>`:''}<span class="small"> · ${esc(cname(e.k))} · ${esc(whName(e.wh||'lpg'))} · ${esc((e.lines||[]).map(l=>`${n(l.q)} ${pShort(l.p)}`).join(', '))}</span></div>${ed?`<span class="row"><button class="btn sm" data-act="went" data-how="pickup" data-id="${e.id}">${L('Picked up','Diambil')}</button><button class="btn sm" data-act="went" data-how="deliver" data-id="${e.id}">${L('Delivered','Dikirim')}</button></span>`:''}</div>`).join('');
   const m=st.month,f=m+'-01',t=iso(new Date(+m.slice(0,4),+m.slice(5,7),0)),pf=st.p&&P[st.p]?st.p:'',Wf=st.wh||'';
   const hist=stockMoves().filter(x=>x.d>=f&&x.d<=t&&(!pf||x.p===pf)&&(!Wf||x.wh===Wf)).reverse();
+  S.prk={ids,c,ws,W,inQ,outQ,s28,comingAll,outAll,hist,m,pf,Wf};
   const histRows=hist.map(x=>`<tr data-act="view" data-id="${x.e.id}" class="click"><td>${esc(dm(x.d))}</td><td>${esc(whName(x.wh))}</td><td>${esc(pShort(x.p))}</td><td>${esc(x.what)}</td><td class="num pos">${x.q>0?'+'+x.q:''}</td><td class="num">${x.q<0?x.q:''}</td><td class="num"><b>${x.balW}</b></td></tr>`).join('');
   return `<section class="wrap">
     <div class="pagehead"><div><h1 class="h1">${L('Stock','Stok')}</h1><p class="small">${L('How many tires are in each warehouse, and what comes in or goes out in the next 7 days.','Berapa ban di tiap gudang, dan yang masuk atau keluar 7 hari ke depan.')}</p></div>
-      ${ed?`<div class="row"><button class="btn primary" data-act="f-open" data-v="in-stock">+ ${L('Stock in','Barang masuk')}</button><button class="btn" data-act="f-open" data-v="out-stock">− ${L('Stock out','Barang keluar')}</button></div>`:''}</div>
+      <div class="row">${ed?`<button class="btn primary" data-act="f-open" data-v="in-stock">+ ${L('Stock in','Barang masuk')}</button><button class="btn" data-act="f-open" data-v="out-stock">− ${L('Stock out','Barang keluar')}</button>`:''}<button class="btn" data-act="pr-page">${L('Print','Cetak')}</button></div></div>
     <div class="sheetwrap"><table class="xl ro"><thead><tr><th>${L('Tire','Ban')}</th>${W.map(w=>`<th class="num">${esc(w.name)}</th>`).join('')}<th class="num">${L('Total','Total')}</th><th class="num">${L('Coming in, 7 days','Akan masuk, 7 hari')}</th><th class="num">${L('Going out, 7 days','Akan keluar, 7 hari')}</th><th>${L('Lasts','Cukup untuk')}</th></tr></thead><tbody>${rows}</tbody></table></div>
     <div class="hgrid2" style="margin-top:14px">
       <div class="card list"><div class="chead" style="padding-top:18px;margin-bottom:0"><h2 class="ch">${L('Coming in','Akan masuk')}</h2><span class="small">${L('From Jakarta','Dari Jakarta')}</span></div>${coming||`<p class="small" style="padding-block:14px">${L('Nothing planned. Use Stock in, "Will arrive on".','Belum ada. Pakai Barang masuk, "Akan datang tanggal".')}</p>`}</div>
@@ -1439,7 +1476,7 @@ function pageStock(){
 async function saveWhMove(){const v=S.stk.move,err=m=>{const x=$('#wmErr');if(x)x.textContent=m;};
   if(v.from===v.to)return err('From and To must be different.');if(!v.d||v.d>today())return err('Pick today or an earlier date.');
   const lines=Object.entries(v.q).filter(([p,q])=>n(q)>0).map(([p,q])=>({p,q:n(q)}));if(!lines.length)return err('Type how many tires move.');
-  const ws=whStock(),short=lines.find(l=>n(ws[l.p+'|'+v.from])<l.q);if(short)return err(`${whName(v.from)} only has ${n(ws[short.p+'|'+v.from])} ${(D().products[short.p]||{}).pattern||''}.`);
+  const ws=whStock(),short=stockStrict()&&lines.find(l=>n(ws[l.p+'|'+v.from])<l.q);if(short)return err(`${whName(v.from)} only has ${n(ws[short.p+'|'+v.from])} ${(D().products[short.p]||{}).pattern||''}.`);
   const e={id:'e'+uid(),t:'whmove',d:v.d,ts:Date.now(),from:v.from,to:v.to,lines,note:(v.note||'').trim(),by:(S.me&&S.me.name)||''};S.stk.move=null;await saveEntry(e);toast(`Moved to ${whName(v.to)}`);}
 
 /* -------- Costs -------- */
@@ -1447,9 +1484,10 @@ function pageCosts(){
   const s=S.cs,m=s.month,list=D().entries.filter(e=>e.t==='expense'&&e.stage!=='planned'&&e.d.slice(0,7)===m).sort((a,b)=>a.d<b.d?1:-1);
   const tot=list.reduce((a,e)=>a+n(e.a),0),by={};list.forEach(e=>by[e.cat||'Other']=(by[e.cat||'Other']||0)+n(e.a));
   const mx=Math.max(1,...Object.values(by)),bars=Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div class="hb"><span class="hn">${esc(k)}</span><span class="tr"><i class="fl" style="width:${v/mx*100}%"></i></span><span class="hv">${esc(fmtShort(v))}</span></div>`).join('');
+  S.prc={list,tot,by,m};
   const rows=list.map(e=>`<button type="button" class="txn" data-act="view" data-id="${e.id}"><span class="tk">${esc(fd(e.d))}</span><span class="tdsc">${esc(e.cat||'Other')}${e.note?` · ${esc(e.note)}`:''}<span class="small"> · ${L('paid by','dibayar')} ${esc(holder(e.acct))}</span></span><span class="tamt">${esc(rp(e.a))}</span></button>`).join('');
   return `<section class="wrap">
-    <div class="pagehead"><div><h1 class="h1">${L('Costs','Biaya')}</h1><p class="small">${L('Everything spent to run the business: fuel, wages, rent, electricity. Tap a cost to change it.','Semua pengeluaran usaha: bensin, gaji, sewa, listrik. Ketuk untuk mengubah.')}</p></div>${editable()?`<button class="btn primary" data-act="f-open" data-v="out-money">+ ${L('Add a cost','Tambah biaya')}</button>`:''}</div>
+    <div class="pagehead"><div><h1 class="h1">${L('Costs','Biaya')}</h1><p class="small">${L('Everything spent to run the business: fuel, wages, rent, electricity. Tap a cost to change it.','Semua pengeluaran usaha: bensin, gaji, sewa, listrik. Ketuk untuk mengubah.')}</p></div><div class="row">${editable()?`<button class="btn primary" data-act="f-open" data-v="out-money">+ ${L('Add a cost','Tambah biaya')}</button>`:''}<button class="btn" data-act="pr-page">${L('Print','Cetak')}</button></div></div>
     ${billsCard(false)}
     <div class="row" style="margin-top:18px;align-items:end"><label class="tsel"><span class="micro">${L('Month','Bulan')}</span><input type="month" id="cs-month" value="${esc(m)}"></label><p style="margin:0 0 6px auto;font-size:15px">${L('Total','Total')} <b>${esc(rp(tot))}</b></p></div>
     <div class="hgrid2" style="margin-top:14px;align-items:start">
@@ -1493,6 +1531,7 @@ function pageCash(){
   const A=accts().map(a=>({a,v:c.bal[a.id]||0})),mx=Math.max(1,...A.map(x=>x.v));
   const cards=A.map(({a,v})=>{const fl=v>0.5&&isCollector(a.id);return `<button type="button" class="place${s.acct===a.id?' on':''}" data-act="cx-acct" data-v="${a.id}"><span class="micro">${esc(a.name)}</span><span class="kv${v<0?' neg':''}">${esc(fmtShort(v))}</span><span class="bar"><i style="width:${Math.max(0,v/mx*100)}%"${fl?' class="s-late"':''}></i></span><span class="small">${fl?'<span class="neg">Not handed over yet</span>':BANKISH.test(a.name+a.id)?'Bank':'Cash'}</span></button>`;}).join('');
   const inM=shown.filter(x=>x.a>0).reduce((a,x)=>a+x.a,0),outM=-shown.filter(x=>x.a<0).reduce((a,x)=>a+x.a,0);
+  S.prm={A,shown,inM,outM,acct:s.acct,pending:c.pending,m};
   const rows=shown.filter(x=>s.acct||x.e.t!=='transfer'||true).map(x=>`<tr class="click" data-act="${x.e.t==='sale'?'cx-sale':'view'}" data-id="${x.e.id}"><td>${esc(dm(x.d))}</td><td>${esc(x.what)}</td><td>${esc(aname(x.acct))}</td><td class="num pos">${x.a>0?fmt(x.a):''}</td><td class="num">${x.a<0?fmt(-x.a):''}</td>${s.acct?`<td class="num"><b>${fmt(x.bal)}</b></td>`:''}</tr>`).join('');
   const mvf=s.move,move=ed&&mvf?`<div class="card pp" style="margin-top:14px"><div class="pp-h"><b>Move money</b><span class="small">For example Papi or Via hands cash over to BCA Bella.</span></div><div class="pp-f">
     <label class="tsel"><span class="micro">From</span><select data-mv="from">${acctOptions(mvf.from)}</select></label><label class="tsel"><span class="micro">To</span><select data-mv="to">${acctOptions(mvf.to)}</select></label>
@@ -1501,8 +1540,8 @@ function pageCash(){
     <div class="row" style="align-self:end"><button class="btn primary sm" data-act="cx-save">Save</button><button class="link" data-act="cx-cancel">Cancel</button></div></div><p class="err" id="mvErr"></p></div>`:'';
   const chq=c.pending.length?`<div class="card list" style="margin-top:14px"><div class="chead" style="padding-top:18px;margin-bottom:0"><h2 class="ch">Cheques waiting to clear</h2><span class="small">${esc(rp(c.pending.reduce((a,e)=>a+n(e.a),0)))}. Not counted as money yet.</span></div>${c.pending.map(e=>`<div class="lrow"><span>${esc(cname(e.k))} · ${esc(e.chqBank||'')} ${esc(e.chqNo||'')} · clears ${esc(nice(e.clear))}</span><b>${esc(rp(e.a))}</b></div>`).join('')}</div>`:'';
   return `<section class="wrap">
-    <div class="pagehead"><div><h1 class="h1">${L('Money','Uang')}</h1><p class="small">${L('What each person and bank holds, and every rupiah in and out.','Uang yang dipegang tiap orang dan bank, dan setiap rupiah masuk dan keluar.')}</p></div>
-      ${ed?`<div class="row"><button class="btn primary" data-act="f-open" data-v="in-money">+ ${L('Money in','Uang masuk')}</button><button class="btn" data-act="f-open" data-v="out-money">− ${L('Money out','Uang keluar')}</button></div>`:''}</div>
+    <div class="pagehead"><div><h1 class="h1">${L('Money','Uang')}</h1><p class="small">${L('What each person and bank holds, and every rupiah in and out.','Uang yang dipegang tiap orang dan bank, dan setiap rupiah masuk dan keluar.')}</p>${shOn()?`<p class="shwarn">${L('<b>Only money in from shops.</b> The Google Sheet has no costs or payments to Jakarta, so the balances below are not what is really in hand.','<b>Hanya uang masuk dari toko.</b> Google Sheet tidak berisi biaya atau bayar Jakarta, jadi saldo di bawah bukan uang yang sebenarnya ada.')}</p>`:''}</div>
+      <div class="row">${ed?`<button class="btn primary" data-act="f-open" data-v="in-money">+ ${L('Money in','Uang masuk')}</button><button class="btn" data-act="f-open" data-v="out-money">− ${L('Money out','Uang keluar')}</button>`:''}<button class="btn" data-act="pr-page">${L('Print','Cetak')}</button></div></div>
     <div class="places">${cards}</div>${move}${chq}
     <div class="toolbar"><label class="tsel"><span class="micro">Month</span><input type="month" id="cx-month" value="${esc(m)}"></label>
       <label class="tsel"><span class="micro">Place</span><select id="cx-acct"><option value="">Everywhere</option>${acctOptions(s.acct)}</select></label>
@@ -1700,7 +1739,7 @@ function chatHandle(text){
     const acct=term==='cash'?(findAcct(x.replace(/\b(ke|to)\s+.+$/,''))||mainCash().id):mainCash().id;
     const tot=L3.reduce((a,l)=>a+l.q*l.u,0),shop=k?cname(k):raw.trim();
     const lw=k&&D().entries.filter(y=>y.t==='sale'&&y.k===k).pop(),wh=/padang/.test(x)?'pdg':/lampung/.test(x)?'lpg':(lw&&lw.wh)||whs()[0].id;
-    if(d<=T){const ws=whStock(),short=L3.find(l=>l.q>n(ws[l.p+'|'+wh]));if(short){botSay(L(`${whName(wh)} only has ${n(ws[short.p+'|'+wh])} ${pShort(short.p)}.`,`${whName(wh)} hanya punya ${n(ws[short.p+'|'+wh])} ${pShort(short.p)}.`));return;}}
+    if(d<=T){const ws=whStock(),short=stockStrict()&&L3.find(l=>l.q>n(ws[l.p+'|'+wh]));if(short){botSay(L(`${whName(wh)} only has ${n(ws[short.p+'|'+wh])} ${pShort(short.p)}.`,`${whName(wh)} hanya punya ${n(ws[short.p+'|'+wh])} ${pShort(short.p)}.`));return;}}
     S.chatPending={t:'sale',k,newName:k?'':raw.trim(),nota,d,lines:L3,term,acct,wh,planned:d>T,by};
     botSay(confirmCard(d>T?L('Plan this sale?','Rencanakan penjualan ini?'):L('Record this sale?','Catat penjualan ini?'),[dateRow,[L('Invoice','Nota'),nota],[L('Shop','Toko'),shop+(k?'':' '+L('(new shop)','(toko baru)'))],...L3.map(l=>[D().products[l.p].pattern,`${l.q} × ${fmt(l.u)}`]),[L('Warehouse','Gudang'),whName(wh)],[L('Total','Total'),rp(tot)],[L('Payment','Pembayaran'),term==='cash'?L('Paid now, received by ','Lunas, diterima ')+aname(acct):L(`Unpaid invoice, ${term} days`,`Belum dibayar, tempo ${term} hari`)]]));return;}
   /* a shop paid */
@@ -1861,19 +1900,21 @@ function pageOverview(){
   const vsPrev=(a,b)=>{if(!prev||!b)return `<span class="small">&nbsp;</span>`;return `<span class="small">${L('Last month','Bulan lalu')} ${esc(sh(b))}</span>`;};
   const late=c.openAR.filter(o=>o.due<T).reduce((a,o)=>a+o.open,0);
   const kpis=`<div class="card kpis dash">
-    <div class="kpi"><span class="micro">${L('Money now','Uang sekarang')}</span><span class="kv">${esc(sh(c.money))}</span><span class="small">${L('This month','Bulan ini')} <b class="pos">+${esc(sh(cur.i))}</b> <b>-${esc(sh(cur.o))}</b></span></div>
+    ${shOn()?`<div class="kpi"><span class="micro">${L('Money now','Uang sekarang')}</span><span class="kv muted">-</span><span class="small">${L('Needs costs and payments to Jakarta','Butuh data biaya dan bayar Jakarta')}</span></div>`:`<div class="kpi"><span class="micro">${L('Money now','Uang sekarang')}</span><span class="kv">${esc(sh(c.money))}</span><span class="small">${L('This month','Bulan ini')} <b class="pos">+${esc(sh(cur.i))}</b> <b>-${esc(sh(cur.o))}</b></span></div>`}
     <div class="kpi"><span class="micro">${L('Sales this month','Penjualan bulan ini')}</span><span class="kv">${esc(sh(cur.sales))}</span>${vsPrev(cur.sales,prev&&prev.sales)}</div>
-    <div class="kpi"><span class="micro">${L('Profit this month','Untung bulan ini')}</span><span class="kv${cur.profit<0?' neg':''}">${esc(sh(cur.profit))}</span>${vsPrev(cur.profit,prev&&prev.profit)}</div>
+    ${shOn()?`<div class="kpi"><span class="micro">${L('Profit this month','Untung bulan ini')}</span><span class="kv muted">-</span><span class="small">${L('Needs the Jakarta invoices (tire costs)','Butuh data invoice Jakarta (modal ban)')}</span></div>`:`<div class="kpi"><span class="micro">${L('Profit this month','Untung bulan ini')}</span><span class="kv${cur.profit<0?' neg':''}">${esc(sh(cur.profit))}</span>${vsPrev(cur.profit,prev&&prev.profit)}</div>`}
     <a class="kpi" href="#collect"><span class="micro">${L('Shops owe us','Piutang toko')}</span><span class="kv">${esc(sh(c.arGross))}</span><span class="small">${late>0.5?`<span class="neg">${esc(sh(late))} ${L('late','telat')}</span>`:L('Nothing late','Tidak ada yang telat')}</span></a></div>`;
   const one=(key,tipf)=>{const mx=Math.max(1,...M.map(x=>Math.abs(x[key])));
     return `<div class="legend" style="margin-top:6px"><span><i class="key s-prof"></i>${L('Full month','Bulan penuh')}</span><span><i class="key s-run"></i>${L('This month so far','Bulan ini sejauh ini')}</span></div><div class="gcols">${M.map((x,i)=>`<div class="gcol${x.k===0?' now':''}" data-tip="${esc(tipf(x))}"><i class="${x[key]<0?'s-late':x.k===0?'s-run':'s-prof'}" style="height:${Math.max(1,Math.abs(x[key])/mx*100)}%;max-width:44px;animation-delay:${i*50}ms"><span class="cv">${esc(sh(x[key]))}</span></i></div>`).join('')}</div>
     <div class="cx">${M.map(x=>`<span>${esc(x.lab)}${x.k===0?L(' (so far)',' (berjalan)'):''}</span>`).join('')}</div>`;};
   const chartSales=`<div class="card"><h2 class="ch">${L('Sales','Penjualan')}</h2><p class="small">${L('Per month','Per bulan')}</p>${one('sales',x=>`${x.lab}: ${rp(x.sales)}, ${x.tires} ${L('tires','ban')}`)}</div>`;
-  const chartProfit=`<div class="card"><h2 class="ch">${L('Profit','Untung')}</h2><p class="small">${L('After tire cost and running costs','Setelah modal ban dan biaya')}</p>${one('profit',x=>`${x.lab}: ${rp(x.profit)}`)}</div>`;
-  const chartMoney=`<div class="card"><h2 class="ch">${L('Money in and out','Uang masuk dan keluar')}</h2><p class="small">${L('Real money, per month','Uang sungguhan, per bulan')}</p>
+  const needJkt=(t)=>`<div class="card needdata"><h2 class="ch">${t}</h2><p class="small" style="margin-top:10px">${L('Needs the Jakarta invoices (tire costs and stock in). The Google Sheet only has sales, so the app shows nothing here rather than a wrong number.','Butuh data invoice Jakarta (modal ban dan barang masuk). Google Sheet hanya berisi penjualan, jadi di sini dikosongkan daripada angkanya salah.')}</p></div>`;
+  const chartProfit=shOn()?needJkt(L('Profit','Untung')):`<div class="card"><h2 class="ch">${L('Profit','Untung')}</h2><p class="small">${L('After tire cost and running costs','Setelah modal ban dan biaya')}</p>${one('profit',x=>`${x.lab}: ${rp(x.profit)}`)}</div>`;
+  const needMoney=`<div class="card needdata"><h2 class="ch">${L('Money in and out','Uang masuk dan keluar')}</h2><p class="small" style="margin-top:10px">${L('Needs costs and payments to Jakarta. The Google Sheet only has money coming in from shops, so the app shows nothing here rather than a wrong number.','Butuh data biaya dan bayar Jakarta. Google Sheet hanya berisi uang masuk dari toko, jadi di sini dikosongkan daripada angkanya salah.')}</p></div>`;
+  const chartMoney=shOn()?needMoney:`<div class="card"><h2 class="ch">${L('Money in and out','Uang masuk dan keluar')}</h2><p class="small">${L('Real money, per month','Uang sungguhan, per bulan')}</p>
     ${grp(['i','o'],[L('In','Masuk'),L('Out','Keluar')],['s-prof','s-tire'],x=>`${x.lab}: ${L('in','masuk')} ${rp(x.i)}, ${L('out','keluar')} ${rp(x.o)}`)}</div>`;
   const W=whs(),smx=Math.max(1,...ids.map(id=>(c.st[id]||{q:0}).q)),wcls=['s-prof','s-run','s-tire'];
-  const stock=`<div class="card"><div class="chead"><div><h2 class="ch">${L('Stock now','Stok sekarang')}</h2><p class="small">${ids.reduce((a,id)=>a+Math.max(0,(c.st[id]||{q:0}).q),0)} ${L('tires','ban')}</p></div><a class="link" href="#stock">${L('Details','Detail')}</a></div>
+  const stock=shOn()?needJkt(L('Stock now','Stok sekarang')):`<div class="card"><div class="chead"><div><h2 class="ch">${L('Stock now','Stok sekarang')}</h2><p class="small">${ids.reduce((a,id)=>a+Math.max(0,(c.st[id]||{q:0}).q),0)} ${L('tires','ban')}</p></div><a class="link" href="#stock">${L('Details','Detail')}</a></div>
     <div class="legend" style="margin-top:6px">${W.map((w,j)=>`<span><i class="key ${wcls[j%3]}"></i>${esc(w.name)}</span>`).join('')}</div>
     ${ids.map(id=>{const q=(c.st[id]||{q:0}).q;return `<div class="hb" data-tip="${esc(W.map(w=>w.name+' '+n(ws[id+'|'+w.id])).join(', '))}"><span class="hn"><b>${esc(pShort(id))}</b></span><span class="tr">${W.map((w,j)=>{const v=Math.max(0,n(ws[id+'|'+w.id]));return v?`<i class="fl ${wcls[j%3]}" style="width:${v/smx*100}%"></i>`:'';}).join('')}</span><span class="hv">${q}</span></div>`;}).join('')}
     <div class="n7row"><span>${L('Next 7 days','7 hari ke depan')}</span><b class="pos">+${U.qi} ${L('coming in','masuk')}</b><b>-${U.qo} ${L('going out','keluar')}</b></div></div>`;
@@ -1885,6 +1926,7 @@ function pageOverview(){
   const acts=editable()?`<div class="qacts"><a class="btn primary big" href="#catat" data-act="f-reset">+ ${L('New transaction','Transaksi baru')}</a></div>`:'';
   return `<section class="wrap">
     <div class="dtop"><div><p class="small">${esc(longToday())}</p>${todoCard()}</div>${acts}</div>
+    ${checkCard()}
     ${kpis}
     <div class="hgrid3">${chartSales}${chartProfit}${chartMoney}</div>
     <div class="hgrid2">${stock}${owe}</div>
@@ -1920,6 +1962,320 @@ function pageCollect(){
       <tfoot><tr><td colspan="${cols-2}">${L('Total','Total')}</td><td class="num"><b>${fmt(tot)}</b></td><td></td></tr></tfoot></table></div>
     <p class="small printonly">${L('Printed','Dicetak')} ${esc(fd(T))}</p>
   </section>`;}
+/* -------- link to Via's Google Sheet ("Bookeeping Windpower" tab) --------
+   Sales load from the sheet when the app opens. Every sale or payment saved here is written back to the sheet
+   in Via's own layout by the Apps Script in apps-script/Code.gs. Only what changed is sent. */
+const SH={assume:lsGet('wb-sheet-assume')!=='owed',url:lsGet('wb-sheet-url')||'',key:lsGet('wb-sheet-key')||'',sent:{},nota:{},timer:0,busy:false,state:'off',msg:'',at:0,report:null,loaded:false};
+const shOn=()=>!!(SH.url&&SH.key&&SH.loaded);
+/* Via's sheet does not keep stock, so while linked to it a low count only warns instead of blocking a sale */
+const stockStrict=()=>!SH.loaded;
+const shNorm=v=>String(v||'').trim().replace(/^0+/,'');
+const shD=(d,sep)=>{const [y,m,dd]=String(d).split('-');return `${dd}${sep||'-'}${m}${sep||'-'}${String(y).slice(2)}`;};
+const shDM=d=>{const [,m,dd]=String(d).split('-');return `${dd}/${m}`;};
+const shType=pid=>{const p=D().products[pid];return p?`${p.size} ${p.pattern}`:'';};
+const shRp=v=>'Rp '+Math.round(v).toLocaleString('id-ID');
+const shBank=id=>BANKISH.test(aname(id)+id);
+const shWho=id=>{const nm=aname(id).toLowerCase();return /bella/.test(nm)?'bella':/bca/.test(nm)?'bca':/papi/.test(nm)||id==='papi'?'papi':'';};
+const shHow=x=>x.method==='cheque'?'cek':(x.method==='transfer'||(!x.method&&shBank(x.acct)))?'trf':'tunai';
+
+/* one sale -> what the sheet row(s) should say */
+function shSale(e){
+  if(e.void)return {nota:e.nota,date:shD(e.d,'/'),void:true,notes:e.sheetNotes!=null?null:(e.note||'')};
+  const lines=(e.lines||[]).map(l=>({type:shType(l.p),qty:n(l.q),price:n(l.u)}));
+  const C=now(),o=C.byId[e.id];let payment,notes=[];
+  if(e.stage==='planned'){ // sold, tires still in the warehouse; money may already be in
+    const dep=(C.dep&&C.dep[e.id])||[],got=dep.reduce((a,x)=>a+x.a,0),tot=entryTotal(e);
+    payment=`due ${shD(addDaysTo(e.d,parseInt(e.term,10)||0),'/')}`;
+    dep.filter(x=>!(x.src&&x.src.fromSheet)).forEach(x=>{const w=shWho(x.src&&x.src.acct);notes.push(`bayar ${shRp(x.a)} ${shHow(x.src||{})}${w?' '+w:''} ${shDM(x.d)}`.replace(/\s+/g,' ').trim());});
+    if(got>0.5)notes.push(got>=tot-0.5?'lunas':`sisa ${shRp(tot-got)}`);
+    notes.push(`belum kirim, kirim ${shDM(e.d)}`);
+    const fresh=notes.join(', '),out=e.sheetNotes!=null?[e.sheetJ!=null?e.sheetJ:e.sheetNotes,fresh].filter(Boolean).join(', '):[fresh,e.note||''].filter(Boolean).join(', ');
+    const shop=e.sheetShop!=null&&e.k===e.sheetK?e.sheetShop:cname(e.k);
+    return {nota:e.nota,date:shD(e.logD||e.d,'/'),shop,lines,payment,notes:out};}
+  if(e.logD&&e.go)notes.push(`${e.go==='deliver'?'dikirim':'diambil'} ${shDM(e.d)}`);
+  if(!o){payment=`${shBank(e.acct)?'trf':'Tunai'} ${shD(e.d,'/')}`;if(shWho(e.acct)==='papi')notes.push('tunai papi');}
+  else{
+    payment=`due ${shD(o.due||e.due||e.d,'/')}`;
+    const pays=(o.pays||[]).filter(p=>!p.credit&&!(p.src&&p.src.fromSheet)&&!(p.now&&e.sheetPay!=null));
+    pays.forEach(p=>{const x=p.now?{acct:e.acct}:(p.src||{}),w=shWho(x.acct);
+      notes.push(`${o.open<0.5&&pays.length===1?'':'bayar '+shRp(p.a)+' '}${shHow(x)}${w?' '+w:''} ${shDM(p.d)}`.trim());});
+    C.pending.filter(x=>(x.alloc||[]).includes(e.id)&&!x.fromSheet).forEach(x=>notes.push(`cek ${String(x.chqBank||'').toLowerCase()} ${shDM(x.clear)}`.replace(/\s+/g,' ')));
+    if((o.pays||[]).some(p=>!p.credit)&&o.open>0.5)notes.push(`sisa ${shRp(o.open)}`);
+    if(pays.length&&o.open<0.5&&(pays.length>1||(o.pays||[]).length>pays.length))notes.push(`lunas ${shDM(o.paidOn||pays[pays.length-1].d)}`);
+  }
+  if(e.confirm==='paid')notes.push('lunas, dicek Via');else if(e.confirm==='unpaid')notes.push('belum bayar, dicek Via');
+  // a sale that came from the sheet keeps Via's own words unless something new happened here
+  if(e.sheetPay!=null&&(e.due||'')===(e.sheetDue||''))payment=e.sheetPay;
+  const fresh=notes.join(', ');
+  const out=e.sheetNotes!=null?(fresh?[e.sheetJ!=null?e.sheetJ:e.sheetNotes,fresh].filter(Boolean).join(', '):null):[fresh,e.note||''].filter(Boolean).join(', ');
+  const shop=e.sheetShop!=null&&e.k===e.sheetK?e.sheetShop:cname(e.k);
+  return {nota:e.nota,date:shD(e.logD||e.d,'/'),shop,lines,payment,notes:out};
+}
+
+/* which sales differ from what the sheet last got */
+function shScan(){
+  const jobs=[],seen=new Set();
+  for(const e of D().entries){if(e.t!=='sale'||!e.nota)continue;seen.add(e.id);
+    let p;try{p=shSale(e);}catch(x){SH.bad=SH.bad||{};if(!SH.bad[e.id]){SH.bad[e.id]=1;try{console.error('Sheet: could not write invoice',e.nota,x);toast(L(`Invoice ${e.nota} could not be written to the sheet. Tell Kevin or Aldo.`,`Nota ${e.nota} gagal ditulis ke sheet. Kabari Kevin atau Aldo.`));}catch(_){}}continue;}const fp=JSON.stringify(p);
+    // new invoice number: the same rows in the sheet are updated, nothing is removed
+    if(SH.nota[e.id]&&shNorm(SH.nota[e.id])!==shNorm(e.nota))p=Object.assign({},p,{was:SH.nota[e.id]});
+    if(SH.sent[e.id]!==fp||p.was)jobs.push({id:e.id,fp,p});}
+  // deleted here: the sheet keeps the rows and says VOID, like Via does
+  for(const id in SH.nota)if(!seen.has(id))jobs.push({id,gone:true,p:{nota:SH.nota[id],void:true}});
+  return jobs;
+}
+function shBaseline(){SH.sent={};SH.nota={};for(const e of D().entries)if(e.t==='sale'&&e.nota){try{SH.sent[e.id]=JSON.stringify(shSale(e));SH.nota[e.id]=e.nota;}catch(_){}}}
+function shState(k,msg){SH.state=k;SH.msg=msg||'';const el=document.getElementById('sh-status');if(el)el.textContent=shStatusText();else schedule();}
+function shStatusText(){
+  if(!SH.url||!SH.key)return L('Not connected.','Belum tersambung.');
+  if(SH.state==='load')return L('Loading sales from the sheet…','Memuat penjualan dari sheet…');
+  if(SH.state==='busy')return L('Writing to the sheet…','Menulis ke sheet…');
+  if(SH.state==='err')return L('Could not reach the sheet: ','Sheet tidak bisa dihubungi: ')+SH.msg+(SH.loaded?L(' Trying again in 30 seconds.',' Dicoba lagi dalam 30 detik.'):L(' Check the link and key, then connect again.',' Cek link dan kuncinya, lalu sambungkan lagi.'));
+  if(!SH.loaded)return L('Connected, sales not loaded yet.','Tersambung, penjualan belum dimuat.');
+  const t=SH.at?new Date(SH.at).toLocaleTimeString(LOC(),{hour:'2-digit',minute:'2-digit'}):'';
+  return SH.msg||(t?L(`Up to date with the sheet (${t}).`,`Sama dengan sheet (${t}).`):L('Up to date with the sheet.','Sama dengan sheet.'));
+}
+// leaving or reloading the page: send what is still waiting, so nothing is lost
+if(typeof addEventListener==='function')addEventListener('pagehide',()=>{try{if(!shOn())return;const jobs=shScan();if(!jobs.length)return;clearTimeout(SH.timer);fetch(SH.url,{method:'POST',keepalive:true,headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({key:SH.key,action:'saveSales',sales:jobs.map(j=>j.p)})});}catch(_){}});
+if(typeof addEventListener==='function')addEventListener('beforeunload',ev=>{try{if(shOn()&&(SH.busy||shScan().length)){ev.preventDefault();ev.returnValue='';}}catch(_){}});
+function shSoon(){if(!shOn())return;clearTimeout(SH.timer);SH.timer=setTimeout(shFlush,1500);}
+async function shCall(body){
+  const r=await fetch(SH.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({key:SH.key},body))});
+  if(!r.ok)throw new Error('HTTP '+r.status);
+  const j=await r.json();if(!j.ok)throw new Error(j.error||'The sheet said no');return j;
+}
+async function shFlush(){
+  if(!shOn()||SH.busy)return;const jobs=shScan();if(!jobs.length)return;
+  SH.busy=true;shState('busy');
+  try{await shCall({action:'saveSales',sales:jobs.map(j=>j.p)});
+    jobs.forEach(j=>{if(j.gone){delete SH.sent[j.id];delete SH.nota[j.id];}else if(!j.old){SH.sent[j.id]=j.fp;SH.nota[j.id]=j.p.nota;}});
+    SH.at=Date.now();const k=jobs.filter(j=>!j.old).length;
+    shState('ok',L(`Saved to the sheet: ${k} invoice${k===1?'':'s'} (${new Date().toLocaleTimeString(LOC(),{hour:'2-digit',minute:'2-digit'})}).`,`Tersimpan di sheet: ${k} nota (${new Date().toLocaleTimeString(LOC(),{hour:'2-digit',minute:'2-digit'})}).`));}
+  catch(x){shState('err',String(x&&x.message||x));clearTimeout(SH.timer);SH.timer=setTimeout(shFlush,30000);}
+  finally{SH.busy=false;}
+  if(SH.state==='ok'&&shScan().length)shSoon();
+}
+
+/* ---- reading Via's rows ---- */
+function shDate(s,after){
+  const m=String(s||'').trim().match(/^(\d{1,2})[-\/.](\d{1,2})(?:[-\/.](\d{2,4}))?$/);if(!m)return '';
+  const d=+m[1],mo=+m[2];if(!(d>=1&&d<=31&&mo>=1&&mo<=12))return '';
+  let y=m[3]?(+m[3]<100?2000+(+m[3]):+m[3]):0;
+  const mk=yy=>`${yy}-${String(mo).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+  if(!y){y=after?+after.slice(0,4):+today().slice(0,4);if(after&&mk(y)<after)y++;if(mk(y)>today()&&mk(y-1)>=(after||''))y--;}
+  return mk(y);
+}
+const shNum=v=>{const t=String(v||'').replace(/[^\d]/g,'');return t?+t:0;};
+// what is still owed after the last "sisa Rp X" in the notes, or -1 when there is none
+function shSisa(t){const all=[...String(t).matchAll(/sisa\s*(?:rp\.?\s*)?([\d.,]+)\s*(jt|juta)?/gi)];if(!all.length)return -1;const m=all[all.length-1],v=+m[1].replace(/[.,]/g,'');return m[2]?(v<1000?v*1e6:v):v;}
+// total of every "bayar Rp X" the notes mention
+function shPaidSum(t){return [...String(t).matchAll(/bayar\s*(?:rp\.?\s*)?([\d.,]+)\s*(jt|juta)?/gi)].reduce((a,m)=>{const v=+m[1].replace(/[.,]/g,'');return a+(m[2]?(v<1000?v*1e6:v):v);},0);}
+function shAmount(t){ // "bayar Rp 10.000.000", "cicil 10 jt", "15jt"
+  const m=String(t).match(/(?:bayar|cicil|dp)\s*(?:rp\.?\s*)?([\d.,]+)\s*(jt|juta)?/i)||String(t).match(/([\d.,]+)\s*(jt|juta)\b/i);
+  if(!m)return 0;const v=+m[1].replace(/[.,]/g,'');return m[2]?(v<1000?v*1e6:v):v;
+}
+function shParse(rows){
+  const P=D().products,prod={};Object.keys(P).forEach(id=>{prod[`${P[id].size} ${P[id].pattern}`.toLowerCase()]=id;});
+  const contacts={},cmap={},entries=[],rep={invoices:0,voids:0,paidNow:0,paidLater:0,partial:0,cheque:0,open:0,openAmt:0,unclear:[],assumed:[],assumedAmt:0,noPrice:[],badDate:[],unknownTire:[],from:'',to:''};
+  const cid=name=>{const k=name.trim().toLowerCase().replace(/\s+/g,' ');if(!cmap[k]){const id='s'+(Object.keys(cmap).length+1);cmap[k]=id;contacts[id]={name:name.trim(),kind:'customer',phone:''};}return cmap[k];};
+  let cur=null,lastD='',ts=0;
+  const finish=()=>{if(!cur)return;const c=cur;cur=null;rep.invoices++;
+    if(!rep.from||c.d<rep.from)rep.from=c.d;if(c.d>rep.to)rep.to=c.d;
+    const id='w'+shNorm(c.nota)+'-'+c.row,k=c.void?'':cid(c.shop||'No name');
+    const base={id,t:'sale',wh:whs()[0].id,d:c.d,ts:++ts,k,nota:c.nota,lines:c.lines,disc:0,ship:0,acct:'cash',shipAcct:'cash',note:'',claim:'',by:'Sheet',
+      sheetRow:c.row,sheetShop:c.shop,sheetK:k,sheetPay:c.I,sheetJ:c.J||'',sheetNotes:[c.J,c.K].filter(Boolean).join(' · ')};
+    { const jk0=[c.J,c.K].join(' | ').toLowerCase(),bk=jk0.lastIndexOf('belum kirim'),outM=[...jk0.matchAll(/\b(dikirim|diambil)\s+(\d{1,2}\/\d{1,2}(?:\/\d{2,4})?)/g)].pop();
+      if(bk>=0&&!(outM&&outM.index>bk)){const km=jk0.slice(bk).match(/kirim\s+(\d{1,2}\/\d{1,2}(?:\/\d{2,4})?)/g);const kd=km&&shDate(km[km.length-1].replace(/^kirim\s+/,''),c.d);base.stage='planned';base.logD=c.d;if(kd&&kd>=c.d)base.d=kd;}
+      else if(outM&&bk>=0){const od=shDate(outM[2],c.d);if(od){base.logD=c.d;base.d=od;base.go=outM[1]==='dikirim'?'deliver':'pickup';}}}
+    if(c.void){rep.voids++;entries.push(Object.assign(base,{void:true,lines:[],term:'cash',due:'',paid:0,sheetDue:''}));return;}
+    const tot=c.lines.reduce((a,l)=>a+Math.round(l.q*l.u),0),I=c.I,JK=[c.J,c.K].join(' | '),all=(I+' | '+JK).toLowerCase(),jk=JK.toLowerCase();
+    const dm=I.match(/du[e]?\s*([0-9]{1,2}[-\/][0-9]{1,2}[-\/][0-9]{2,4})/i),due=dm?shDate(dm[1],c.d):'';
+    const bankish=/trf|transfer|bella|bca|bri|jw|mandiri/;
+    const dates=(JK.match(/\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b/g)||[]).map(x=>shDate(x,c.d)).filter(Boolean),last=dates.length?dates[dates.length-1]:'';
+    const fixFuture=d=>{if(d&&d>today()){const y=+d.slice(0,4)-1,o=y+d.slice(4);return o>=c.d?o:c.d;}return d;};
+    if(!dm&&/^(tunai|trf|transfer|paid|lunas|cash)/i.test(I)){ // paid when sold
+      const acct=bankish.test(I.toLowerCase())?'bank':/papi/.test((I+' '+JK).toLowerCase())?'papi':'cash';rep.paidNow++;
+      entries.push(Object.assign(base,{term:'cash',due:'',paid:tot,acct,sheetDue:''}));return;}
+    const lastAt=re=>{let i=-1;for(const m of jk.matchAll(re))i=m.index;return i;};
+    const lunasAt=Math.max(lastAt(/(?<!belum\s)(?<!belum)\blunas\b/g),lastAt(/pelunasan/g),lastAt(/\bpaid\b/g)),belumAt=lastAt(/belum\s*(bayar|lunas|dibayar)/g);
+    const paidAfter=belumAt>=0&&/bayar\s*(rp|\d)|sisa|trf|tunai|transfer|\bcek\b|\bgiro\b|\bbg\b/.test(jk.slice(belumAt).replace(/^belum\s*(bayar|lunas|dibayar)/,''));
+    const notPaid=belumAt>=0&&!paidAfter&&lunasAt<belumAt;
+    const dueD=due||c.d,days=Math.max(0,Math.round((parseD(dueD)-parseD(c.d))/864e5));
+    entries.push(Object.assign(base,{term:String(days),due:dueD,paid:0,sheetDue:dueD}));
+    const recv=(a,d,method,acct,extra)=>entries.push(Object.assign({id:'r'+id+'-'+entries.length,t:'recv',d,ts:++ts,k,a,acct,alloc:[id],method,note:'From the sheet',by:'Sheet',fromSheet:true},extra||{}));
+    if(notPaid){rep.open++;rep.openAmt+=tot;return;}
+    const isLunas=lunasAt>belumAt||(lunasAt<0&&/lunas|pelunasan|\bpaid\b/i.test(I));
+    if(/\bcek\b|\bgiro\b|\bbg\b/.test(jk)&&!isLunas){const bk=(JK.match(/\bcek\s+([a-z]+)/i)||[])[1]||'';const jt=(JK.match(/\bjt\s+(\d{1,2}\/\d{1,2}(?:\/\d{2,4})?)/i)||[])[1];const clear=(jt&&shDate(jt,c.d))||last||dueD;rep.cheque++;
+      recv(tot,clear<c.d?c.d:(dueD<clear?dueD:clear),'cheque','bank',{chqBank:bk?bk[0].toUpperCase()+bk.slice(1):'',chqNo:'',clear:clear<c.d?c.d:clear});return;}
+    if(/sisa|cicil|baru bayar|sudah bayar|\bbayar\s*rp/.test(jk)&&!isLunas){const left=shSisa(JK),a=left>=0?tot-left:(shPaidSum(JK)||shAmount(JK));
+      if(a>0&&a<tot){rep.partial++;recv(a,fixFuture(dates[0]||dueD)>today()?today():fixFuture(dates[0]||dueD),'transfer','bank');rep.open++;rep.openAmt+=tot-a;return;}}
+    const payWords=jk+(dm?'':' '+I.toLowerCase());
+    const paidLater=isLunas||/trf|transfer|tunai|setor|bayar|cash|\bjw\b|bella|bca|bri|mandiri|cek/.test(payWords)||/^\s*\d{1,2}\/\d{1,2}(\/\d{2,4})?\s*$/.test(c.J);
+    if(paidLater){const d=fixFuture(last||dueD);const method=/tunai|cash/.test(payWords)&&!bankish.test(payWords)?'cash':'transfer';
+      rep.paidLater++;recv(tot,d>today()?today():d,method,method==='cash'?(/papi/.test(payWords)?'papi':'cash'):'bank');return;}
+    // no word about payment at all: the sheet cannot say. Long past due -> counted as paid (setting), listed for checking
+    if(SH.assume&&addDaysTo(dueD,30)<today()){rep.assumed.push({row:c.row,nota:c.nota,shop:c.shop,tot});rep.assumedAmt+=tot;entries.find(x=>x.id===id).assumed=true;
+      recv(tot,dueD,'cash','cash',{assumed:true,note:'No payment note in the sheet, counted as paid'});return;}
+    rep.open++;rep.openAmt+=tot;
+    rep.unclear.push({row:c.row,nota:c.nota,shop:c.shop,tot});
+  };
+  rows.forEach((r,ix)=>{const v=Array.from({length:11},(_,j)=>String(r[j]==null?'':r[j]).trim()),[A,B,C,Dd,E,F,G,,I,J,K]=v,row=ix+3;
+    if(B){finish();let d=shDate(C);if(!d){rep.badDate.push({row,text:C});d=lastD||today();}lastD=d;
+      cur={row,nota:B,d,shop:Dd,void:/^void$/i.test(Dd),lines:[],I,J,K};}
+    else if(!cur)return;
+    else{if(I&&!cur.I)cur.I=I;if(J)cur.J=[cur.J,J].filter(Boolean).join(' ');if(K)cur.K=[cur.K,K].filter(Boolean).join(' ');}
+    if(E&&!cur.void){const p=prod[E.toLowerCase()];if(!p){rep.unknownTire.push({row,text:E});return;}
+      const q=shNum(F),u=shNum(G);if(!u)rep.noPrice.push({row,nota:cur.nota});cur.lines.push({p,q,u});}});
+  finish();
+  return {contacts,entries,rep};
+}
+
+async function shLoad(){
+  if(!SH.url||!SH.key)return;
+  if(shOn()&&shScan().length){clearTimeout(SH.timer);await shFlush();if(shOn()&&shScan().length){toast(L('Some changes have not reached the sheet yet. Try again in a moment.','Ada perubahan yang belum masuk ke sheet. Coba lagi sebentar.'));return;}}
+  SH.loaded=false;shState('load');
+  try{const j=await shCall({action:'read'});
+    const prods=JSON.parse(JSON.stringify(DEMO().products)),keep=S.live.setup&&S.live.setup.accts?S.live.setup:null;
+    S.live.products=prods; // products must exist before parsing
+    S.demo=false;S.ver++;S.cache={};
+    const {contacts,entries,rep}=shParse(j.rows||[]);
+    S.live.contacts=contacts;S.live.entries=entries;S.live.setup=Object.assign({name:'Windpower Books'},keep&&keep.name!=='Example Windpower Distributor'?keep:{});
+    S.priceEdits={};S.draft=null;S.editing=null;S.formMounted=false;S.ver++;S.cache={};
+    SH.report=rep;shBaseline();SH.loaded=true;SH.at=Date.now();
+    shState('ok',L(`Loaded ${rep.invoices} invoices from the sheet.`,`${rep.invoices} nota dimuat dari sheet.`));
+    S.sl.month=today().slice(0,7);render();toast(L(`Loaded ${rep.invoices} invoices from the sheet`,`${rep.invoices} nota dimuat dari sheet`));}
+  catch(x){SH.loaded=false;shState('err',String(x&&x.message||x));render();}
+}
+async function shConnect(){
+  const u=(document.getElementById('sh-url')||{}).value||'',k=(document.getElementById('sh-key')||{}).value||'';
+  if(!/^https:\/\/script\.google(usercontent)?\.com\//.test(u.trim()))return toast(L('Paste the Apps Script link that ends in /exec.','Tempel link Apps Script yang berakhiran /exec.'));
+  if(!k.trim())return toast(L('Type the key.','Isi kuncinya.'));
+  SH.url=u.trim();SH.key=k.trim();lsSet('wb-sheet-url',SH.url);lsSet('wb-sheet-key',SH.key);await shLoad();
+}
+async function shDisconnect(){if(shOn()&&shScan().length){clearTimeout(SH.timer);await shFlush();}clearTimeout(SH.timer);SH.url='';SH.key='';SH.loaded=false;SH.report=null;SH.sent={};SH.nota={};
+  try{localStorage.removeItem('wb-sheet-url');localStorage.removeItem('wb-sheet-key');}catch(_){}shState('off');loadBook(true);toast(L('Sheet disconnected. Showing example data.','Sheet diputus. Menampilkan data contoh.'));}
+
+function sheetCard(){
+  const on=!!(SH.url&&SH.key),R=SH.report;
+  const list=(t,a,f)=>a&&a.length?`<details><summary class="small">${esc(t)} (${a.length})</summary><p class="small">${a.slice(0,60).map(f).map(esc).join('<br>')}</p></details>`:'';
+  return `<div class="stack" style="gap:8px;margin-top:18px"><span class="micro">Google Sheet</span>
+    <p class="hint">${L('Links this book to the "Bookeeping Windpower" tab. Sales load from the sheet when the app opens, and every sale or payment saved here is written back to it in the same layout.','Menyambungkan buku ini ke tab "Bookeeping Windpower". Penjualan dimuat dari sheet saat aplikasi dibuka, dan setiap penjualan atau pembayaran yang disimpan di sini ditulis kembali ke sheet dengan format yang sama.')}</p>
+    ${F(L('Apps Script link (ends in /exec)','Link Apps Script (berakhiran /exec)'),`<input id="sh-url" value="${esc(SH.url)}" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off">`)}
+    ${F(L('Key','Kunci'),`<input id="sh-key" type="password" value="${esc(SH.key)}" autocomplete="off">`)}
+    <div class="row"><button class="btn primary" type="button" data-act="sh-connect">${on?L('Save and load again','Simpan dan muat ulang'):L('Connect and load sales','Sambungkan dan muat penjualan')}</button>${on?`<button class="btn" type="button" data-act="sh-off">${L('Disconnect','Putuskan')}</button>`:''}</div>
+    <p class="small" id="sh-status">${esc(shStatusText())}</p>
+    ${R?`<p class="small">${esc(L(`From the sheet: ${R.invoices} invoices, ${R.from?dm(R.from):''} to ${R.to?dm(R.to):''}. Paid when sold: ${R.paidNow}. Paid later: ${R.paidLater}. Part paid: ${R.partial}. Cheques: ${R.cheque}. Void: ${R.voids}. Counted as paid with no note: ${R.assumed.length} (${rp(R.assumedAmt)}). Still owed: ${R.open} (${rp(R.openAmt)}).`,`Dari sheet: ${R.invoices} nota, ${R.from?dm(R.from):''} s/d ${R.to?dm(R.to):''}. Lunas saat jual: ${R.paidNow}. Dibayar kemudian: ${R.paidLater}. Bayar sebagian: ${R.partial}. Giro: ${R.cheque}. Void: ${R.voids}. Dianggap lunas tanpa catatan: ${R.assumed.length} (${rp(R.assumedAmt)}). Belum dibayar: ${R.open} (${rp(R.openAmt)}).`))}</p>
+      <p class="small">${esc(L('Invoices with no payment note:','Nota tanpa catatan pembayaran:'))} <button class="btn${SH.assume?' primary':''}" type="button" data-act="sh-assume" data-v="paid">${L('Paid if due over 30 days ago','Lunas jika lewat 30 hari')}</button> <button class="btn${SH.assume?'':' primary'}" type="button" data-act="sh-assume" data-v="owed">${L('Always still owed','Selalu belum dibayar')}</button></p>
+      ${list(L('Counted as paid only because they are long past due, with no note. Please check.','Dihitung lunas hanya karena sudah lama lewat jatuh tempo, tanpa catatan. Mohon dicek.'),R.assumed,x=>`Row ${x.row} · ${x.nota} · ${x.shop} · ${rp(x.tot)}`)}
+      ${list(L('No payment note, counted as still owed','Tanpa catatan pembayaran, dihitung belum dibayar'),R.unclear,x=>`Row ${x.row} · ${x.nota} · ${x.shop} · ${rp(x.tot)}`)}
+      ${list(L('Rows with no price','Baris tanpa harga'),R.noPrice,x=>`Row ${x.row} · ${x.nota}`)}
+      ${list(L('Dates that could not be read, previous date used','Tanggal tidak terbaca, dipakai tanggal sebelumnya'),R.badDate,x=>`Row ${x.row} · "${x.text}"`)}
+      ${list(L('Unknown tire types, skipped','Jenis ban tidak dikenal, dilewati'),R.unknownTire,x=>`Row ${x.row} · ${x.text}`)}`:''}
+  </div>`;
+}
+
+/* -------- invoices the sheet says nothing about: Ci Via confirms paid or not -------- */
+const toCheck=()=>D().entries.filter(e=>e.t==='sale'&&e.assumed&&!e.void);
+function checkCard(){
+  if(!SH.loaded)return '';const all=toCheck(),open=all.filter(e=>!e.confirm);if(!open.length)return '';
+  const amt=open.reduce((a,e)=>a+entryTotal(e),0);
+  return `<a class="card" href="#check" style="display:flex;gap:16px;align-items:center;justify-content:space-between;padding:18px 22px;margin-bottom:14px;text-decoration:none;color:inherit;border:1px solid var(--warn,#d9a400)">
+    <div><span class="micro">${L('Ci Via to check','Untuk dicek Ci Via')}</span>
+    <div style="font-size:18px;margin-top:4px">${L(open.length===1?'1 invoice has no payment written in the sheet':`${open.length} invoices have no payment written in the sheet`,`${open.length} nota belum ada catatan pembayaran di sheet`)}</div>
+    <div class="small">${L(`Counted as paid for now, ${rp(amt)} in total. Tap each one: paid or not paid.`,`Sementara dianggap lunas, total ${rp(amt)}. Pilih satu per satu: sudah bayar atau belum.`)}${all.length>open.length?L(` ${all.length-open.length} done.`,` ${all.length-open.length} sudah dicek.`):''}</div></div>
+    <span class="btn primary">${L('Check them','Cek sekarang')}</span></a>`;
+}
+function pageCheck(){
+  if(!SH.loaded)return `<section class="wrap"><h1 class="h1">${L('Ci Via to check','Untuk dicek Ci Via')}</h1><p class="small">${L('Connect the Google Sheet first (More → Settings).','Sambungkan Google Sheet dulu (Lainnya → Pengaturan).')}</p></section>`;
+  const f=S.chkF||'open',all=toCheck().slice().sort((a,b)=>sdt(b)<sdt(a)?-1:sdt(b)>sdt(a)?1:0),done=all.filter(e=>e.confirm);
+  const list=f==='open'?all.filter(e=>!e.confirm):done;
+  const rows=list.map(e=>{const t=entryTotal(e);
+    return `<tr><td>${esc(e.nota)}</td><td>${esc(dm(sdt(e)))}</td><td><b>${esc(e.sheetShop||cname(e.k))}</b><div class="small">${esc((e.lines||[]).map(l=>`${n(l.q)} ${pShort(l.p)}`).join(', '))}</div></td><td class="num">${fmt(t)}</td>
+      <td class="small">${esc([e.sheetPay,e.sheetNotes].filter(Boolean).join(' · ')||L('(empty)','(kosong)'))}<div class="small">${L('Sheet row','Baris sheet')} ${e.sheetRow||''}</div></td>
+      <td style="white-space:nowrap"><button class="btn${e.confirm==='paid'?' primary':''}" data-act="chk-paid" data-id="${e.id}">${L('Paid','Sudah bayar')}</button> <button class="btn${e.confirm==='unpaid'?' primary':''}" data-act="chk-unpaid" data-id="${e.id}">${L('Not paid','Belum bayar')}</button></td></tr>`;}).join('');
+  return `<section class="wrap">
+    <div class="pagehead"><div><h1 class="h1">${L('Ci Via to check','Untuk dicek Ci Via')}</h1>
+      <p class="lead small">${L('These invoices have no payment written in the sheet, and their due date passed more than 30 days ago, so the app counts them as paid for now. Tap the right answer for each. It is written into the Notes column of the sheet, so the sheet stays correct.','Nota ini tidak ada catatan pembayaran di sheet, dan jatuh temponya sudah lewat lebih dari 30 hari, jadi sementara dianggap lunas. Pilih jawaban yang benar untuk tiap nota. Jawabannya ditulis ke kolom Notes di sheet, jadi sheet tetap benar.')}</p></div></div>
+    <div class="row" style="margin:10px 0 14px"><button class="btn${f==='open'?' primary':''}" data-act="chk-f" data-v="open">${L('To check','Belum dicek')} (${all.length-done.length})</button><button class="btn${f==='done'?' primary':''}" data-act="chk-f" data-v="done">${L('Answered','Sudah dicek')} (${done.length})</button></div>
+    <div class="card" style="padding:0;overflow-x:auto"><table class="tbl chk"><thead><tr><th>${L('Invoice','Nota')}</th><th>${L('Date','Tgl')}</th><th>${L('Shop','Toko')}</th><th class="num">Total</th><th>${L('In the sheet now','Di sheet sekarang')}</th><th></th></tr></thead>
+    <tbody>${rows||`<tr><td colspan="6" class="small" style="padding:20px">${f==='open'?L('All checked. Thank you!','Semua sudah dicek. Terima kasih!'):L('Nothing answered yet.','Belum ada yang dicek.')}</td></tr>`}</tbody></table></div></section>`;
+}
+async function checkAnswer(id,ans){
+  const e=D().entries.find(x=>x.id===id);if(!e)return;
+  const r=D().entries.find(x=>x.t==='recv'&&x.fromSheet&&(x.alloc||[]).includes(id));
+  if(ans==='unpaid'&&r)await deleteEntry(r);
+  if(ans==='paid'&&!r)await saveEntry({id:'r'+id+'-ok',t:'recv',d:e.due||e.d,ts:Date.now(),k:e.k,a:entryTotal(e),acct:'cash',alloc:[id],method:'cash',note:'Confirmed paid by Via',by:'Sheet',fromSheet:true});
+  const c=clone(e);c.confirm=ans;S.sl.flash=id;await saveEntry(c);
+  toast(ans==='paid'?L(`${e.nota}: paid`,`${e.nota}: sudah bayar`):L(`${e.nota}: still owed, now in Not fully paid`,`${e.nota}: belum bayar, masuk ke Belum lunas`));
+}
+
+/* -------- clean printouts of Sales, Stock, Costs and Money (for paper) -------- */
+function printArea(){let el=document.getElementById('printArea');if(!el){el=document.createElement('div');el.id='printArea';document.body.appendChild(el);}return el;}
+const prLong=d=>parseD(d).toLocaleDateString(LOC(),{day:'numeric',month:'long',year:'numeric'});
+function prHead(title,sub){const biz=(D().setup&&D().setup.name)||'Windpower Books',t=new Date();
+  return `<div class="px-h"><div><div class="px-biz">${esc(biz)}</div><h1>${esc(title)}</h1>${sub?`<div class="px-sub">${esc(sub)}</div>`:''}</div><div class="px-date">${L('Printed','Dicetak')} ${esc(prLong(today()))}<br>${esc(t.toLocaleTimeString(LOC(),{hour:'2-digit',minute:'2-digit'}))}</div></div>`;}
+const prKpis=a=>`<div class="px-k">${a.map(([l,v])=>`<div><span>${esc(l)}</span><b>${esc(v)}</b></div>`).join('')}</div>`;
+const prTable=(head,rows,foot,empty)=>`<table><thead><tr>${head}</tr></thead><tbody>${rows||`<tr><td colspan="40" class="px-e">${esc(empty||L('Nothing here.','Tidak ada.'))}</td></tr>`}</tbody>${foot?`<tfoot><tr>${foot}</tr></tfoot>`:''}</table>`;
+const prFoot=()=>`<p class="px-foot">${L('All amounts in Rupiah.','Semua jumlah dalam Rupiah.')}</p>`;
+function payText(e,I){return plain(payPill(e,I)).replace(/▾/g,'').replace(/\s+/g,' ').trim();}
+function goText(e){if(e.void)return '';if(e.stage==='planned')return `${L('Not out yet','Belum keluar')} · ${L('plan','rencana')} ${dm(e.d)}`;return `${e.go==='deliver'?L('Delivered','Dikirim'):L('Picked up','Diambil')} ${dm(e.d)}`;}
+
+function prSales(){const P=S.prs;if(!P)return '';const s=S.sl;let tt=0,tp=0,to=0,nl=0,lt=0,cnt=0;
+  const fl={unpaid:L('Not fully paid','Belum lunas'),late:L('Late','Telat'),notout:L('Not out yet','Belum keluar'),paid:L('Fully paid','Lunas')}[s.f];
+  const scope=s.q?L(`Search "${s.q}", all months`,`Pencarian "${s.q}", semua bulan`):P.allMonths?L('All months','Semua bulan'):monthLabel(s.month+'-01');
+  const rows=P.list.map((e,i)=>{const I=P.inf[e.id];if(!e.void){cnt++;tt+=I.tot;tp+=I.paid;to+=I.open;if(I.st==='late'){nl++;lt+=I.open;}}
+    const tires=(e.lines||[]).map(l=>`${n(l.q)} ${pShort(l.p)}`).join(', ');
+    return `<tr class="${e.void?'px-v':I.st==='late'?'px-l':''}"><td class="px-r">${i+1}</td><td>${esc(e.nota||'')}</td><td>${esc(dm(sdt(e)))}</td><td><b>${esc(e.void?'VOID':cname(e.k))}</b></td><td>${esc(tires)}</td><td>${esc(e.void?'':whName(e.wh||'lpg'))}</td><td class="px-r">${e.void?'':fmt(I.tot)}</td><td class="px-r">${e.void?'':fmt(I.paid)}</td><td class="px-r"><b>${e.void||I.open<0.5?'':fmt(I.open)}</b></td><td>${esc(e.void?'':payText(e,I))}</td><td>${esc(goText(e))}</td></tr>`;}).join('');
+  return prHead(L('Sales','Penjualan'),scope+(fl?' · '+fl:''))+
+    prKpis([[L('Invoices','Nota'),String(cnt)],[L('Total sales','Total penjualan'),rp(tt)],[L('Paid','Sudah dibayar'),rp(tp)],[L('Still owed','Sisa piutang'),rp(to)],[L('Late','Telat'),nl?`${nl} · ${rp(lt)}`:'0']])+
+    prTable(`<th class="px-r">No</th><th>${L('Invoice','Nota')}</th><th>${L('Date','Tgl')}</th><th>${L('Shop','Toko')}</th><th>${L('Tires','Ban')}</th><th>${L('Warehouse','Gudang')}</th><th class="px-r">Total</th><th class="px-r">${L('Paid','Dibayar')}</th><th class="px-r">${L('Still owed','Sisa')}</th><th>${L('Payment','Pembayaran')}</th><th>${L('Tires out','Ban keluar')}</th>`,
+      rows,`<td colspan="6">${cnt} ${L(cnt===1?'invoice':'invoices','nota')}</td><td class="px-r">${fmt(tt)}</td><td class="px-r">${fmt(tp)}</td><td class="px-r">${fmt(to)}</td><td colspan="2"></td>`,L('No sales here.','Tidak ada penjualan.'))+prFoot();}
+
+function prStock(){const P=S.prk;if(!P)return '';const Pr=D().products,T=today();let tq=0;const wt={};
+  const lasts=(q,wk)=>q<0?L('Below zero','Di bawah nol'):wk==null?'-':wk<1.5?L(`About ${Math.max(1,Math.round(wk*7))} days. Order now.`,`Sekitar ${Math.max(1,Math.round(wk*7))} hari. Pesan sekarang.`):L(`About ${Math.round(wk)} weeks`,`Sekitar ${Math.round(wk)} minggu`);
+  const now1=P.ids.map(id=>{const q=(P.c.st[id]||{q:0}).q,perWk=(P.s28[id]||0)/4,wk=perWk>0?q/perWk:null;tq+=q;P.W.forEach(w=>wt[w.id]=(wt[w.id]||0)+n(P.ws[id+'|'+w.id]));
+    return `<tr><td><b>${esc(pShort(id))}</b></td><td>${esc((Pr[id]||{}).size||'')}</td>${P.W.map(w=>`<td class="px-r">${n(P.ws[id+'|'+w.id])}</td>`).join('')}<td class="px-r"><b>${q}</b></td><td class="px-r">${P.inQ[id]?'+'+P.inQ[id]:'0'}</td><td class="px-r">${P.outQ[id]?'-'+P.outQ[id]:'0'}</td><td>${esc(lasts(q,wk))}</td></tr>`;}).join('');
+  const inRows=P.comingAll.map(e=>`<tr><td>${esc(dm(e.eta||e.d))}${(e.eta||e.d)<T?' ('+L('late','telat')+')':''}</td><td>${esc(whName(e.wh||'lpg'))}</td><td>${esc((e.lines||[]).map(l=>`${n(l.qd)} ${pShort(l.p)}`).join(', '))}</td><td>${esc(e.nota?'DO '+e.nota:'')}</td></tr>`).join('');
+  const outRows=P.outAll.map(e=>`<tr><td>${esc(dm(e.d))}${e.d<T?' ('+L('late','telat')+')':''}</td><td>${esc(cname(e.k))}</td><td>${esc(whName(e.wh||'lpg'))}</td><td>${esc((e.lines||[]).map(l=>`${n(l.q)} ${pShort(l.p)}`).join(', '))}</td><td>${esc(e.nota||'')}</td></tr>`).join('');
+  const hf=[monthLabel(P.m+'-01'),P.Wf?whName(P.Wf):L('Both warehouses','Semua gudang'),P.pf?pShort(P.pf):L('All tires','Semua ban')].join(' · ');
+  let hin=0,hout=0;const hRows=P.hist.map(x=>{if(x.q>0)hin+=x.q;else hout-=x.q;return `<tr><td>${esc(dm(x.d))}</td><td>${esc(whName(x.wh))}</td><td>${esc(pShort(x.p))}</td><td>${esc(x.what)}</td><td class="px-r">${x.q>0?'+'+x.q:''}</td><td class="px-r">${x.q<0?x.q:''}</td><td class="px-r"><b>${x.balW}</b></td></tr>`;}).join('');
+  return prHead(L('Stock','Stok'),L('Tires in each warehouse today','Ban di tiap gudang hari ini'))+
+    prKpis([[L('Tires in stock','Ban di gudang'),String(tq)],...P.W.map(w=>[w.name,String(wt[w.id]||0)])])+
+    prTable(`<th>${L('Tire','Ban')}</th><th>${L('Size','Ukuran')}</th>${P.W.map(w=>`<th class="px-r">${esc(w.name)}</th>`).join('')}<th class="px-r">Total</th><th class="px-r">${L('Coming in, 7 days','Akan masuk, 7 hari')}</th><th class="px-r">${L('Going out, 7 days','Akan keluar, 7 hari')}</th><th>${L('Lasts','Cukup untuk')}</th>`,now1,
+      `<td colspan="2">Total</td>${P.W.map(w=>`<td class="px-r">${wt[w.id]||0}</td>`).join('')}<td class="px-r">${tq}</td><td colspan="3"></td>`)+
+    `<div class="px-2"><div><h2>${L('Coming in from Jakarta','Akan masuk dari Jakarta')}</h2>${prTable(`<th>${L('Date','Tgl')}</th><th>${L('Warehouse','Gudang')}</th><th>${L('Tires','Ban')}</th><th>DO</th>`,inRows,'',L('Nothing planned.','Belum ada.'))}</div>
+      <div><h2>${L('Going out to shops','Akan keluar ke toko')}</h2>${prTable(`<th>${L('Date','Tgl')}</th><th>${L('Shop','Toko')}</th><th>${L('Warehouse','Gudang')}</th><th>${L('Tires','Ban')}</th><th>${L('Invoice','Nota')}</th>`,outRows,'',L('Nothing planned.','Belum ada.'))}</div></div>`+
+    `<h2>${L('What moved','Riwayat stok')} · ${esc(hf)}</h2>`+prTable(`<th>${L('Date','Tgl')}</th><th>${L('Warehouse','Gudang')}</th><th>${L('Tire','Ban')}</th><th>${L('What happened','Kejadian')}</th><th class="px-r">${L('In','Masuk')}</th><th class="px-r">${L('Out','Keluar')}</th><th class="px-r">${L('Left there','Sisa di sana')}</th>`,hRows,
+      `<td colspan="4">Total</td><td class="px-r">${hin?'+'+hin:''}</td><td class="px-r">${hout?'-'+hout:''}</td><td></td>`,L('Nothing moved this month.','Tidak ada pergerakan bulan ini.'));}
+
+function prCosts(){const P=S.prc;if(!P)return '';const T=today(),bills=now().bills.slice().sort((a,b)=>a.d<b.d?-1:1),bt=bills.reduce((a,e)=>a+n(e.a),0);
+  const bRows=bills.map(e=>`<tr><td>${esc(dm(e.d))}${e.d<T?' ('+L('late','telat')+')':''}</td><td>${esc(e.cat||'Other')}</td><td>${esc(e.note||'')}</td><td>${esc(aname(e.acct))}</td><td class="px-r">${fmt(n(e.a))}</td></tr>`).join('');
+  const rows=P.list.slice().reverse().map(e=>`<tr><td>${esc(dm(e.d))}</td><td>${esc(e.cat||'Other')}</td><td>${esc(e.note||'')}</td><td>${esc(holder(e.acct))}</td><td class="px-r">${fmt(n(e.a))}</td></tr>`).join('');
+  const kinds=Object.entries(P.by).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<tr><td>${esc(k)}</td><td class="px-r">${fmt(v)}</td><td class="px-r">${P.tot?Math.round(v/P.tot*100):0}%</td></tr>`).join('');
+  return prHead(L('Costs','Biaya'),monthLabel(P.m+'-01'))+
+    prKpis([[L('Costs this month','Biaya bulan ini'),rp(P.tot)],[L('Entries','Catatan'),String(P.list.length)],[L('Bills still to pay','Tagihan belum dibayar'),rp(bt)]])+
+    `<h2>${L('Costs paid','Biaya yang dibayar')}</h2>`+prTable(`<th>${L('Date','Tgl')}</th><th>${L('Kind','Jenis')}</th><th>${L('Note','Catatan')}</th><th>${L('Paid by','Dibayar oleh')}</th><th class="px-r">${L('Amount','Jumlah')}</th>`,rows,`<td colspan="4">Total</td><td class="px-r">${fmt(P.tot)}</td>`,L('No costs this month.','Belum ada biaya bulan ini.'))+
+    `<div class="px-2"><div><h2>${L('By kind','Per jenis')}</h2>${prTable(`<th>${L('Kind','Jenis')}</th><th class="px-r">${L('Amount','Jumlah')}</th><th class="px-r">%</th>`,kinds,`<td>Total</td><td class="px-r">${fmt(P.tot)}</td><td class="px-r">100%</td>`,L('Nothing yet.','Belum ada.'))}</div>
+      <div><h2>${L('Bills still to pay','Tagihan yang belum dibayar')}</h2>${prTable(`<th>${L('Due','Jatuh tempo')}</th><th>${L('Kind','Jenis')}</th><th>${L('Note','Catatan')}</th><th>${L('From','Dari')}</th><th class="px-r">${L('Amount','Jumlah')}</th>`,bRows,bills.length?`<td colspan="4">Total</td><td class="px-r">${fmt(bt)}</td>`:'',L('No bills waiting.','Tidak ada tagihan.'))}</div></div>`+prFoot();}
+
+function prCash(){const P=S.prm;if(!P)return '';const tot=P.A.reduce((a,x)=>a+x.v,0);
+  const bRows=P.A.map(({a,v})=>`<tr><td><b>${esc(a.name)}</b></td><td>${BANKISH.test(a.name+a.id)?L('Bank','Bank'):L('Cash','Tunai')}</td><td>${v>0.5&&isCollector(a.id)?L('Not handed over yet','Belum disetor'):''}</td><td class="px-r"><b>${fmt(v)}</b></td></tr>`).join('');
+  const cq=P.pending.map(e=>`<tr><td>${esc(cname(e.k))}</td><td>${esc([e.chqBank,e.chqNo].filter(Boolean).join(' '))}</td><td>${esc(dm(e.clear))}</td><td class="px-r">${fmt(n(e.a))}</td></tr>`).join('');
+  const rows=P.shown.slice().reverse().map(x=>`<tr><td>${esc(dm(x.d))}</td><td>${esc(x.what)}</td><td>${esc(aname(x.acct))}</td><td class="px-r">${x.a>0?fmt(x.a):''}</td><td class="px-r">${x.a<0?fmt(-x.a):''}</td>${P.acct?`<td class="px-r"><b>${fmt(x.bal)}</b></td>`:''}</tr>`).join('');
+  const where=P.acct?aname(P.acct):L('Everywhere','Semua tempat');
+  return prHead(L('Money','Uang'),`${monthLabel(P.m+'-01')} · ${where}`)+
+    prKpis([[L('Money now','Uang sekarang'),rp(tot)],[L('In this month','Masuk bulan ini'),rp(P.inM)],[L('Out this month','Keluar bulan ini'),rp(P.outM)]])+
+    `<div class="px-2"><div><h2>${L('Who holds the money','Uang dipegang siapa')}</h2>${prTable(`<th>${L('Place','Tempat')}</th><th>${L('Kind','Jenis')}</th><th></th><th class="px-r">${L('Balance','Saldo')}</th>`,bRows,`<td colspan="3">Total</td><td class="px-r">${fmt(tot)}</td>`)}</div>
+      ${cq?`<div><h2>${L('Cheques waiting to clear','Giro belum cair')}</h2>${prTable(`<th>${L('From','Dari')}</th><th>${L('Bank and no.','Bank dan no.')}</th><th>${L('Clears','Cair')}</th><th class="px-r">${L('Amount','Jumlah')}</th>`,cq)}<p class="px-foot">${L('Not counted as money yet.','Belum dihitung sebagai uang.')}</p></div>`:''}</div>`+
+    `<h2>${L('Every rupiah in and out','Semua uang masuk dan keluar')} · ${esc(monthLabel(P.m+'-01'))} · ${esc(where)}</h2>`+
+    prTable(`<th>${L('Date','Tgl')}</th><th>${L('What','Keterangan')}</th><th>${L('Where','Di mana')}</th><th class="px-r">${L('In','Masuk')}</th><th class="px-r">${L('Out','Keluar')}</th>${P.acct?`<th class="px-r">${L('Balance','Saldo')}</th>`:''}`,rows,
+      `<td colspan="3">Total</td><td class="px-r">${fmt(P.inM)}</td><td class="px-r">${fmt(P.outM)}</td>${P.acct?'<td></td>':''}`,L('No money moved this month.','Tidak ada uang bergerak bulan ini.'))+prFoot();}
+
+const PRINT={sales:prSales,stock:prStock,costs:prCosts,cash:prCash};
+function fillPrint(r){const b=PRINT[r];if(!b)return false;try{PAGES[r]();}catch(_){}const el=printArea();el.className=r==='sales'?'land':'';el.innerHTML=b();if(S.lang==='id')translateTree(el);document.body.classList.add('printing');return true;}
+function printPage(){if(!fillPrint(route())){window.print();return;}setTimeout(()=>window.print(),40);}
+window.addEventListener('beforeprint',()=>{if(!document.body.classList.contains('printing'))fillPrint(route());});
+window.addEventListener('afterprint',()=>{document.body.classList.remove('printing');const el=document.getElementById('printArea');if(el)el.innerHTML='';});
 /* -------- the four simple forms -------- */
 const TX=[
   ['out-stock','sell','Sold tires','Jual ban','A shop bought tires. Money now or later, tires now or later.','Toko beli ban. Uang sekarang atau nanti, ban sekarang atau nanti.'],
@@ -2036,7 +2392,7 @@ function pageCatat(){
     if(f.sub==='cost'&&f.when==='later')body+=`<p class="small" style="margin:-4px 4px 0">${L('Nothing is taken out yet. On that date the app reminds you, and you press Paid.','Belum ada uang keluar. Di tanggal itu aplikasi mengingatkan, lalu tekan Sudah bayar.')}</p>`;
   }
   return `<section class="wrap narrow">${f.editId?`<a class="link" href="#sales">‹ ${L('Back to Sales','Kembali ke Penjualan')}</a>`:`<button class="link" data-act="f-back">‹ ${L('Back','Kembali')}</button>`}
-    <h1 class="h1" style="margin-top:10px">${esc(txTitle(f))}</h1><div class="fform">${body}</div>
+    <h1 class="h1" style="margin-top:10px">${esc(txTitle(f))}</h1>${shOn()&&!((f.kind==='out-stock'&&f.sub==='sell')||(f.kind==='in-money'&&f.sub==='shop'))?`<p class="shwarn">${L('<b>Not saved to the sheet yet. Record this in the sheet first.</b> While the app is linked to the Google Sheet, only sales and shop payments are kept. This record disappears when the page reloads.','<b>Belum tersimpan ke sheet, catat di sheet dulu.</b> Selama app tersambung ke Google Sheet, hanya penjualan dan pembayaran toko yang tersimpan. Catatan ini hilang kalau halaman dimuat ulang.')}</p>`:''}<div class="fform">${body}</div>
     <div class="fsave"><span id="f-sum">${fsum(f)}</span><button class="btn primary" data-act="f-save">${L('Save','Simpan')}</button></div><p class="err" id="fErr"></p></section>`;
 }
 async function saveF(){
@@ -2048,10 +2404,10 @@ async function saveF(){
   if(f.kind==='out-stock'&&f.sub==='sell'&&!(f.k||'').trim())return err(L('Type the shop name.','Isi nama toko.'));
   if(f.kind==='in-money'&&f.sub==='shop'&&!cidByName(f.k))return err(L('Pick a shop from the list. Only shops with a sale can pay.','Pilih toko dari daftar. Hanya toko yang punya penjualan bisa bayar.'));
   if(f.kind==='out-stock'||f.kind==='in-stock'){if(!lines.length)return err(L('Type how many tires.','Isi jumlah ban.'));}
-  if(f.kind==='out-stock'&&f.when!=='later'&&f.sub!=='sell'||f.kind==='out-stock'&&f.sub==='sell'&&f.when==='now'){const src=f.sub==='move'?f.from:f.wh;const short=lines.find(l=>n(l.q)>n(ws[l.p+'|'+src]));if(short)return err(L(`${whName(src)} only has ${n(ws[short.p+'|'+src])} ${pShort(short.p)}.`,`${whName(src)} hanya punya ${n(ws[short.p+'|'+src])} ${pShort(short.p)}.`));}
+  if(f.kind==='out-stock'&&f.when!=='later'&&f.sub!=='sell'||f.kind==='out-stock'&&f.sub==='sell'&&f.when==='now'){const src=f.sub==='move'?f.from:f.wh;const short=stockStrict()&&lines.find(l=>n(l.q)>n(ws[l.p+'|'+src]));if(short)return err(L(`${whName(src)} only has ${n(ws[short.p+'|'+src])} ${pShort(short.p)}.`,`${whName(src)} hanya punya ${n(ws[short.p+'|'+src])} ${pShort(short.p)}.`));}
   if(f.kind==='out-stock'&&f.sub==='sell'&&f.editId){const o=D().entries.find(x=>x.id===f.editId);if(!o)return;const name=(f.k||'').trim();if(!name)return err(L('Type the shop name.','Isi nama toko.'));const k=cidByName(name)||await ensureContact(name,'customer');
       const c2=clone(o),oldTot=entryTotal(o);c2.k=k;c2.nota=(f.nota||'').trim()||o.nota;c2.wh=f.wh;c2.lines=lines.map(l=>({p:l.p,q:n(l.q),u:n(l.u)}));if(f.d){if(o.stage==='planned'||o.logD)c2.logD=f.d;else c2.d=f.d;}if(o.term!=='cash'&&f.due)c2.due=f.due;
-      if(!o.stage){const ws2=whStock();(o.lines||[]).forEach(l=>{const key=l.p+'|'+(o.wh||'lpg');ws2[key]=n(ws2[key])+n(l.q);});const short=c2.lines.find(l=>l.q>n(ws2[l.p+'|'+c2.wh]));if(short)return err(L(`${whName(c2.wh)} only has ${n(ws2[short.p+'|'+c2.wh])} ${pShort(short.p)}.`,`${whName(c2.wh)} hanya punya ${n(ws2[short.p+'|'+c2.wh])} ${pShort(short.p)}.`));}
+      if(!o.stage){const ws2=whStock();(o.lines||[]).forEach(l=>{const key=l.p+'|'+(o.wh||'lpg');ws2[key]=n(ws2[key])+n(l.q);});const short=stockStrict()&&c2.lines.find(l=>l.q>n(ws2[l.p+'|'+c2.wh]));if(short)return err(L(`${whName(c2.wh)} only has ${n(ws2[short.p+'|'+c2.wh])} ${pShort(short.p)}.`,`${whName(c2.wh)} hanya punya ${n(ws2[short.p+'|'+c2.wh])} ${pShort(short.p)}.`));}
       if(o.term==='cash'&&Math.abs(n(o.paid)-oldTot)<0.5)c2.paid=entryTotal(c2);
       S.f=null;markNew(c2.id,'upd');Object.assign(S.sl,{flash:c2.id,f:'all',q:'',month:sdt(c2).slice(0,7)});await saveEntry(c2);toast(L(`Invoice ${c2.nota} updated`,`Nota ${c2.nota} diperbarui`));location.hash='#sales';return;}
     if(f.kind==='out-stock'&&f.sub==='sell'){const name=(f.k||'').trim();if(!name)return err(L('Type the shop.','Isi nama toko.'));if(lines.some(l=>!(n(l.u)>0)))return err(L('Every tire needs a price.','Setiap ban perlu harga.'));
@@ -2089,7 +2445,7 @@ function billsCard(home){const T=today(),list=now().bills.slice().sort((a,b)=>a.
 async function saveGiro(e){await saveEntry({id:'e'+uid(),t:'recv',d:e.d,ts:Date.now(),k:e.k,a:entryTotal(e),acct:e.giro.acct,alloc:[e.id],method:'cheque',clear:e.giro.clear,chqBank:'',chqNo:'',note:'',by:e.by||''});}
 /* planned stock: it happened */
 async function markCame(id){const e=D().entries.find(x=>x.id===id);if(!e)return;const c=clone(e);c.stage='arrived';c.d=today();c.lines=c.lines.map(l=>({...l,q:n(l.qd)}));c.term=c.term&&c.term!=='cash'?c.term:'30';c.due=addDaysTo(c.d,parseInt(c.term,10)||30);c.paid=0;delete c.eta;await saveEntry(c);toast(L('Stock added. Change the count in the entry if some are missing.','Stok bertambah. Kalau ada yang kurang, ubah jumlahnya di catatannya.'));}
-async function markWent(id,how){const e=D().entries.find(x=>x.id===id);if(!e)return;const ws=whStock();const short=(e.lines||[]).find(l=>n(l.q)>n(ws[l.p+'|'+(e.wh||'lpg')]));if(short){toast(L(`${whName(e.wh||'lpg')} only has ${n(ws[short.p+'|'+(e.wh||'lpg')])} ${pShort(short.p)}.`,`${whName(e.wh||'lpg')} hanya punya ${n(ws[short.p+'|'+(e.wh||'lpg')])} ${pShort(short.p)}.`));return;}
+async function markWent(id,how){const e=D().entries.find(x=>x.id===id);if(!e)return;const ws=whStock();const short=stockStrict()&&(e.lines||[]).find(l=>n(l.q)>n(ws[l.p+'|'+(e.wh||'lpg')]));if(short){toast(L(`${whName(e.wh||'lpg')} only has ${n(ws[short.p+'|'+(e.wh||'lpg')])} ${pShort(short.p)}.`,`${whName(e.wh||'lpg')} hanya punya ${n(ws[short.p+'|'+(e.wh||'lpg')])} ${pShort(short.p)}.`));return;}
   const c=clone(e);delete c.stage;if(!c.logD)c.logD=c.d;c.d=today();c.go=how||'pickup';if(c.dpAmt){c.paid=c.dpAmt;delete c.dpAmt;}if(c.term==='cash'&&!(now().dep||{})[c.id]){c.paid=entryTotal(c);c.due='';}else if(c.term==='cash'){c.term='0';c.due=c.d;}else if(c.term==='date'&&c.giro)c.due=c.giro.clear;else c.due=addDaysTo(c.d,parseInt(c.term,10)||14);await saveEntry(c);if(c.giro)await saveGiro(c);toast(c.go==='deliver'?L(`Invoice ${c.nota} delivered. Stock updated.`,`Nota ${c.nota} sudah dikirim. Stok diperbarui.`):L(`Invoice ${c.nota} picked up. Stock updated.`,`Nota ${c.nota} sudah diambil. Stok diperbarui.`));}
 document.addEventListener('click',async ev=>{const b=ev.target.closest('[data-act]');if(!b)return;const act=b.dataset.act;
   if(act==='f-reset'){S.f=null;if(route()==='catat')render();return;}
@@ -2126,6 +2482,12 @@ document.addEventListener('click',async ev=>{const b=ev.target.closest('[data-ac
   if(act==='sl-go'){const e=D().entries.find(x=>x.id===b.dataset.id);if(e){const to=e.go==='deliver'?'pickup':'deliver';ask(L(`Change invoice ${esc(e.nota)} from ${e.go==='deliver'?'delivered':'picked up'} to <b>${to==='deliver'?'delivered':'picked up'}</b>? Stock does not change.`,`Ubah nota ${esc(e.nota)} dari ${e.go==='deliver'?'dikirim':'diambil'} jadi <b>${to==='deliver'?'dikirim':'diambil'}</b>? Stok tidak berubah.`),L('Yes, change','Ya, ubah'),async()=>{const c=clone(e);c.go=to;S.sl.flash=e.id;markNew(e.id,'upd');await saveEntry(c);});}return;}
   if(act==='bill-paid'){await markBillPaid(b.dataset.id);return;}
   if(act==='co-print'){window.print();return;}
+  if(act==='pr-page'){printPage();return;}
+  if(act==='sh-connect'){shConnect();return;}
+  if(act==='sh-off'){shDisconnect();return;}
+  if(act==='chk-paid'||act==='chk-unpaid'){checkAnswer(b.dataset.id,act==='chk-paid'?'paid':'unpaid');return;}
+  if(act==='chk-f'){S.chkF=b.dataset.v;render();return;}
+  if(act==='sh-assume'){SH.assume=b.dataset.v!=='owed';lsSet('wb-sheet-assume',SH.assume?'paid':'owed');shLoad();return;}
   if(act==='co-group'){S.co.group=b.dataset.v;render();return;}
   if(act==='co-late'){S.co.late=b.checked;render();return;}
   if(act==='sl-sort'){S.sl.sort=b.dataset.v;render();return;}
@@ -2143,7 +2505,7 @@ document.addEventListener('change',ev=>{const el=ev.target,f=S.f;if(!f||!el.data
   if(el.dataset.fl==='p'){const l=f.lines[+el.dataset.i];l.p=el.value;l.u=f.kind==='in-stock'?fmt(lastCost(l.p)):fmt(lastPrice(cidByName(f.k),l.p)||n((D().products[l.p]||{}).price));render();return;}
   if(el.dataset.ff==='later'||el.dataset.ff==='d'){f[el.dataset.ff]=el.value;return;}});
 
-const PAGES={collect:pageCollect,catat:pageCatat,sales:pageSales,costs:pageCosts,cash:pageCash,due:pageDue,sheet:pageSheet,new:pageNew,view:pageView,saved:pageSaved,more:pageMore,overview:pageOverview,record:pageRecord,unpaid:pageUnpaid,journal:pageJournal,stock:pageStock,people:pagePeople,reports:pageReports,setup:pageSetup,terms:pageTerms,privacy:pagePrivacy};
+const PAGES={check:pageCheck,collect:pageCollect,catat:pageCatat,sales:pageSales,costs:pageCosts,cash:pageCash,due:pageDue,sheet:pageSheet,new:pageNew,view:pageView,saved:pageSaved,more:pageMore,overview:pageOverview,record:pageRecord,unpaid:pageUnpaid,journal:pageJournal,stock:pageStock,people:pagePeople,reports:pageReports,setup:pageSetup,terms:pageTerms,privacy:pagePrivacy};
 const allReady=()=>S.ready.p&&S.ready.c&&S.ready.d&&S.ready.m;
 const loaded=()=>S.demo||allReady();
 const ALIAS={journal:'sales',sheet:'sales',unpaid:'sales',due:'collect',tagihan:'collect'};
@@ -2152,7 +2514,7 @@ const editable=()=>S.canWrite&&!S.demo&&S.mode==='live';
 
 function banner(){
   const me=(S.me&&S.me.name)||people()[0];
-  const b=[`<span class="small">Example data, nothing is saved.</span><button class="link" data-act="demo-on">Reset</button><button class="link" data-act="demo-empty">Start empty</button>`];
+  const b=[SH.url&&SH.key?`<span class="small">Google Sheet: ${esc(shStatusText())}</span><a class="link" href="#setup">${L('Settings','Pengaturan')}</a>`:`<span class="small">Example data, nothing is saved.</span><button class="link" data-act="demo-on">Reset</button><button class="link" data-act="demo-empty">Start empty</button>`];
   if(S.demo)b.push(`<span>Example data. Nothing entered here is saved.</span><button class="link" data-act="demo-off">${S.mode==='live'?'Back to real records':'Back to sign in'}</button>`);
   else if(S.err)b.push(`<span class="neg">${esc(S.err)}</span>`);
   else if(S.slow&&!allReady())b.push('<span>Saved records cannot be reached yet. Check the internet connection.</span>');
@@ -2954,7 +3316,7 @@ function pageSetup(){
     <div class="stack" style="gap:8px"><span class="micro">Where money is kept</span><p class="hint">One line for each person who collects money, plus each bank account. Rename freely. Old entries follow the new name.</p>
       ${accts().map((a,i)=>`<input id="sf-acct-${i}" data-acctid="${esc(a.id)}" value="${esc(a.name)}">`).join('')}<input id="sf-acct-new" data-acctid="" placeholder="Add another, for example Bank BCA"></div>
     ${F('Kinds of running costs, one per line',`<textarea id="sf-cats">${esc(cats().join('\n'))}</textarea>`)}
-    <div class="row"><button class="btn primary" type="submit"${ed?'':' disabled'}>Save setup</button><span class="err" id="sfErr"></span></div></form></div>
+    <div class="row"><button class="btn primary" type="submit"${ed?'':' disabled'}>Save setup</button><span class="err" id="sfErr"></span></div></form>${sheetCard()}</div>
     <div class="stack prose"><p class="micro">How to use it</p>
     <p>Every time something happens, press <strong>New transaction</strong>, choose what happened, fill in the form and press Save. Everything else (stock, unpaid invoices, money, reports) updates by itself.</p>
     <p>Typed something wrong? Open <strong>Transactions</strong>, tap it, press <strong>Fix this</strong>, correct it and save.</p>
@@ -3130,6 +3492,7 @@ function boot(){
   S.lang=lsGet('wb-lang2')||'en';if(document.documentElement)document.documentElement.lang=S.lang;
   S.me={name:lsGet('wb-me')||'Via',email:'',role:'owner'};S.mode='live';S.canWrite=true;S.assets=true;S.demo=false;
   S.ready={p:1,c:1,d:1,m:1};loadBook(true);
+  if(SH.url&&SH.key)shLoad();
 }
 boot();
 })();

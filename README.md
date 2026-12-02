@@ -15,6 +15,8 @@ A clickable mockup of a record book for a Windpower tire distributor. It covers 
 - **Unpaid:** every open nota, sorted into late, due soon and later, plus what is still owed to Jakarta.
 - **Tires arrived:** DO quantity compared with what the warehouse counted.
 - **Stock and prices:** change prices one by one or by a percentage, and add tire photos.
+- **Google Sheet:** Settings can link the app to Via's "Bookeeping Windpower" tab. Sales load from the sheet when the app opens, and every new or changed sale or payment is written back in her layout. Setup: `apps-script/README.md`.
+- **Print:** Sales, Stock, Costs and Money each have a **Print** button. It prints a plain black-and-white sheet of exactly what is on screen (same month, filter and search), ready for paper or Save as PDF. Ctrl+P on those pages does the same.
 - **Home:** money each person holds, what shops owe, tires in the warehouse, profit this month, and a to-do list.
 
 The bar at the top of the page has **Reset example data** and **Try an empty book**.
