@@ -101,7 +101,10 @@ function voidSale(s) {
   const vals = last >= FIRST ? sh.getRange(FIRST, 1, last - FIRST + 1, 5).getDisplayValues() : [];
   const p = planRows(vals, s.was ? Object.assign({}, s, { nota: s.was }) : s, FIRST);
   if (!p.found) return { nota: s.nota, voided: false };
+  // like her own VOIDs: No, Faktur, date and notes stay; customer says VOID;
+  // type, qty, price, total and payment are emptied so the Total column no longer counts it
   sh.getRange(p.row, 4).setValue('VOID');
+  sh.getRange(p.row, 5, p.oldLen, 5).clearContent();
   return { nota: s.nota, row: p.row, voided: true };
 }
 
