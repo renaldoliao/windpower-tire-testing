@@ -2015,7 +2015,7 @@ function shSale(e){
 function shScan(){
   const jobs=[],seen=new Set();
   for(const e of D().entries){if(e.t!=='sale'||!e.nota)continue;seen.add(e.id);
-    let p;try{p=shSale(e);}catch(_){continue;}const fp=JSON.stringify(p);
+    let p;try{p=shSale(e);}catch(x){SH.bad=SH.bad||{};if(!SH.bad[e.id]){SH.bad[e.id]=1;try{console.error('Sheet: could not write invoice',e.nota,x);toast(L(`Invoice ${e.nota} could not be written to the sheet. Tell Kevin or Aldo.`,`Nota ${e.nota} gagal ditulis ke sheet. Kabari Kevin atau Aldo.`));}catch(_){}}continue;}const fp=JSON.stringify(p);
     // new invoice number: the same rows in the sheet are updated, nothing is removed
     if(SH.nota[e.id]&&shNorm(SH.nota[e.id])!==shNorm(e.nota))p=Object.assign({},p,{was:SH.nota[e.id]});
     if(SH.sent[e.id]!==fp||p.was)jobs.push({id:e.id,fp,p});}
