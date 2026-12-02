@@ -36,7 +36,8 @@ function doPost(e) {
     lock.waitLock(20000);
     try {
       if (body.action === 'saveSales') {
-        const saved = (body.sales || []).map(s => s.remove ? removeSale(s) : saveSale(s));
+        // rows in Via's sheet are never deleted: a removed or voided sale is marked VOID where it stands
+        const saved = (body.sales || []).map(s => (s.remove || s.void) ? voidSale(s) : saveSale(s));
         SpreadsheetApp.flush();
         return { ok: true, saved: saved };
       }
@@ -55,7 +56,9 @@ function saveSale(s) {
   if (!s || !String(s.nota || '').trim()) throw new Error('Sale has no invoice number');
   const sh = tab(), last = lastRow(sh);
   const vals = last >= FIRST ? sh.getRange(FIRST, 1, last - FIRST + 1, 5).getDisplayValues() : [];
-  const p = planRows(vals, s, FIRST);
+  // a changed invoice number updates the same rows: look for the old number first
+  let p = s.was ? planRows(vals, Object.assign({}, s, { nota: s.was }), FIRST) : null;
+  if (!p || !p.found) p = planRows(vals, s, FIRST);
   const row = p.row;
 
   if (p.found) {
@@ -67,7 +70,8 @@ function saveSale(s) {
       sh.getRange(t.cont, 1, 1, COLS).copyFormatToRange(sh, 1, COLS, row + p.oldLen, row + p.newLen - 1);
       clearFills(sh, row + p.oldLen, p.newLen - p.oldLen);
     } else if (p.newLen < p.oldLen) {
-      sh.deleteRows(row + p.newLen, p.oldLen - p.newLen);
+      // fewer tire lines than before: empty the spare rows, never delete them
+      sh.getRange(row + p.newLen, 1, p.oldLen - p.newLen, COLS).clearContent();
     }
   } else {
     if (row + p.newLen - 1 > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), row + p.newLen - 1 - sh.getMaxRows());
@@ -91,14 +95,14 @@ function saveSale(s) {
   return { nota: s.nota, row: row, rows: out.length, created: !p.found };
 }
 
-function removeSale(s) {
+// Via's own way: the rows stay, the customer cell says VOID. Nothing else is touched.
+function voidSale(s) {
   const sh = tab(), last = lastRow(sh);
   const vals = last >= FIRST ? sh.getRange(FIRST, 1, last - FIRST + 1, 5).getDisplayValues() : [];
-  const p = planRows(vals, s, FIRST);
-  if (!p.found) return { nota: s.nota, removed: false };
-  sh.getRange(p.row, 1, p.oldLen, COLS).breakApart();
-  sh.deleteRows(p.row, p.oldLen);
-  return { nota: s.nota, removed: true };
+  const p = planRows(vals, s.was ? Object.assign({}, s, { nota: s.was }) : s, FIRST);
+  if (!p.found) return { nota: s.nota, voided: false };
+  sh.getRange(p.row, 4).setValue('VOID');
+  return { nota: s.nota, row: p.row, voided: true };
 }
 
 // her highlight colours (green = paid, red = problem...) are hers to set, so new rows start with none

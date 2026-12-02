@@ -19,6 +19,8 @@ function makeSheet(){
       return{
         getDisplayValues(){const o=[];for(let i=0;i<nr;i++){o.push([]);for(let j=0;j<nc;j++)o[i].push(disp(r+i,c+j));}return o;},
         getDisplayValue(){return disp(r,c);},
+        setValue(x){rows[r][c-1].v=x;return this;},
+        clearContent(){cells().flat().forEach(x=>{x.v='';});return this;},
         setValues(v){if(v.length!==nr||v[0].length!==nc)throw new Error(`setValues size ${v.length}x${v[0].length} into ${nr}x${nc}`);v.forEach((row,i)=>row.forEach((x,j)=>{rows[r+i][c-1+j].v=x;}));},
         setNumberFormat(f){cells().flat().forEach(x=>x.nf=f);},
         setBackground(b){cells().flat().forEach(x=>x.bg=b);},

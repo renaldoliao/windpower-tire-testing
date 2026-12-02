@@ -791,6 +791,7 @@ table.colt tr.grp td{background:var(--paper);padding-top:16px}
   #printArea .px-foot{margin:8px 0 0;font-size:9px;color:#555}
 }
 .shwarn{background:color-mix(in srgb,var(--loss) 8%,var(--sheet));border-radius:18px;padding:12px 16px;font-size:14px;line-height:1.45;margin:12px 0 0}
+.needdata{display:flex;flex-direction:column;justify-content:center;min-height:160px}
 </style>
 </head>
 <body>
@@ -1901,17 +1902,18 @@ function pageOverview(){
   const kpis=`<div class="card kpis dash">
     <div class="kpi"><span class="micro">${L('Money now','Uang sekarang')}</span><span class="kv">${esc(sh(c.money))}</span><span class="small">${L('This month','Bulan ini')} <b class="pos">+${esc(sh(cur.i))}</b> <b>-${esc(sh(cur.o))}</b></span></div>
     <div class="kpi"><span class="micro">${L('Sales this month','Penjualan bulan ini')}</span><span class="kv">${esc(sh(cur.sales))}</span>${vsPrev(cur.sales,prev&&prev.sales)}</div>
-    <div class="kpi"><span class="micro">${L('Profit this month','Untung bulan ini')}</span><span class="kv${cur.profit<0?' neg':''}">${esc(sh(cur.profit))}</span>${vsPrev(cur.profit,prev&&prev.profit)}</div>
+    ${shOn()?`<div class="kpi"><span class="micro">${L('Profit this month','Untung bulan ini')}</span><span class="kv muted">-</span><span class="small">${L('Needs the Jakarta invoices (tire costs)','Butuh data invoice Jakarta (modal ban)')}</span></div>`:`<div class="kpi"><span class="micro">${L('Profit this month','Untung bulan ini')}</span><span class="kv${cur.profit<0?' neg':''}">${esc(sh(cur.profit))}</span>${vsPrev(cur.profit,prev&&prev.profit)}</div>`}
     <a class="kpi" href="#collect"><span class="micro">${L('Shops owe us','Piutang toko')}</span><span class="kv">${esc(sh(c.arGross))}</span><span class="small">${late>0.5?`<span class="neg">${esc(sh(late))} ${L('late','telat')}</span>`:L('Nothing late','Tidak ada yang telat')}</span></a></div>`;
   const one=(key,tipf)=>{const mx=Math.max(1,...M.map(x=>Math.abs(x[key])));
     return `<div class="legend" style="margin-top:6px"><span><i class="key s-prof"></i>${L('Full month','Bulan penuh')}</span><span><i class="key s-run"></i>${L('This month so far','Bulan ini sejauh ini')}</span></div><div class="gcols">${M.map((x,i)=>`<div class="gcol${x.k===0?' now':''}" data-tip="${esc(tipf(x))}"><i class="${x[key]<0?'s-late':x.k===0?'s-run':'s-prof'}" style="height:${Math.max(1,Math.abs(x[key])/mx*100)}%;max-width:44px;animation-delay:${i*50}ms"><span class="cv">${esc(sh(x[key]))}</span></i></div>`).join('')}</div>
     <div class="cx">${M.map(x=>`<span>${esc(x.lab)}${x.k===0?L(' (so far)',' (berjalan)'):''}</span>`).join('')}</div>`;};
   const chartSales=`<div class="card"><h2 class="ch">${L('Sales','Penjualan')}</h2><p class="small">${L('Per month','Per bulan')}</p>${one('sales',x=>`${x.lab}: ${rp(x.sales)}, ${x.tires} ${L('tires','ban')}`)}</div>`;
-  const chartProfit=`<div class="card"><h2 class="ch">${L('Profit','Untung')}</h2><p class="small">${L('After tire cost and running costs','Setelah modal ban dan biaya')}</p>${one('profit',x=>`${x.lab}: ${rp(x.profit)}`)}</div>`;
+  const needJkt=(t)=>`<div class="card needdata"><h2 class="ch">${t}</h2><p class="small" style="margin-top:10px">${L('Needs the Jakarta invoices (tire costs and stock in). The Google Sheet only has sales, so the app shows nothing here rather than a wrong number.','Butuh data invoice Jakarta (modal ban dan barang masuk). Google Sheet hanya berisi penjualan, jadi di sini dikosongkan daripada angkanya salah.')}</p></div>`;
+  const chartProfit=shOn()?needJkt(L('Profit','Untung')):`<div class="card"><h2 class="ch">${L('Profit','Untung')}</h2><p class="small">${L('After tire cost and running costs','Setelah modal ban dan biaya')}</p>${one('profit',x=>`${x.lab}: ${rp(x.profit)}`)}</div>`;
   const chartMoney=`<div class="card"><h2 class="ch">${L('Money in and out','Uang masuk dan keluar')}</h2><p class="small">${L('Real money, per month','Uang sungguhan, per bulan')}</p>
     ${grp(['i','o'],[L('In','Masuk'),L('Out','Keluar')],['s-prof','s-tire'],x=>`${x.lab}: ${L('in','masuk')} ${rp(x.i)}, ${L('out','keluar')} ${rp(x.o)}`)}</div>`;
   const W=whs(),smx=Math.max(1,...ids.map(id=>(c.st[id]||{q:0}).q)),wcls=['s-prof','s-run','s-tire'];
-  const stock=`<div class="card"><div class="chead"><div><h2 class="ch">${L('Stock now','Stok sekarang')}</h2><p class="small">${ids.reduce((a,id)=>a+Math.max(0,(c.st[id]||{q:0}).q),0)} ${L('tires','ban')}</p></div><a class="link" href="#stock">${L('Details','Detail')}</a></div>
+  const stock=shOn()?needJkt(L('Stock now','Stok sekarang')):`<div class="card"><div class="chead"><div><h2 class="ch">${L('Stock now','Stok sekarang')}</h2><p class="small">${ids.reduce((a,id)=>a+Math.max(0,(c.st[id]||{q:0}).q),0)} ${L('tires','ban')}</p></div><a class="link" href="#stock">${L('Details','Detail')}</a></div>
     <div class="legend" style="margin-top:6px">${W.map((w,j)=>`<span><i class="key ${wcls[j%3]}"></i>${esc(w.name)}</span>`).join('')}</div>
     ${ids.map(id=>{const q=(c.st[id]||{q:0}).q;return `<div class="hb" data-tip="${esc(W.map(w=>w.name+' '+n(ws[id+'|'+w.id])).join(', '))}"><span class="hn"><b>${esc(pShort(id))}</b></span><span class="tr">${W.map((w,j)=>{const v=Math.max(0,n(ws[id+'|'+w.id]));return v?`<i class="fl ${wcls[j%3]}" style="width:${v/smx*100}%"></i>`:'';}).join('')}</span><span class="hv">${q}</span></div>`;}).join('')}
     <div class="n7row"><span>${L('Next 7 days','7 hari ke depan')}</span><b class="pos">+${U.qi} ${L('coming in','masuk')}</b><b>-${U.qo} ${L('going out','keluar')}</b></div></div>`;
@@ -2015,9 +2017,11 @@ function shScan(){
   const jobs=[],seen=new Set();
   for(const e of D().entries){if(e.t!=='sale'||!e.nota)continue;seen.add(e.id);
     let p;try{p=shSale(e);}catch(_){continue;}const fp=JSON.stringify(p);
-    if(SH.nota[e.id]&&shNorm(SH.nota[e.id])!==shNorm(e.nota))jobs.push({id:e.id,old:true,p:{nota:SH.nota[e.id],remove:true}});
-    if(SH.sent[e.id]!==fp)jobs.push({id:e.id,fp,p});}
-  for(const id in SH.nota)if(!seen.has(id))jobs.push({id,gone:true,p:{nota:SH.nota[id],remove:true}});
+    // new invoice number: the same rows in the sheet are updated, nothing is removed
+    if(SH.nota[e.id]&&shNorm(SH.nota[e.id])!==shNorm(e.nota))p=Object.assign({},p,{was:SH.nota[e.id]});
+    if(SH.sent[e.id]!==fp||p.was)jobs.push({id:e.id,fp,p});}
+  // deleted here: the sheet keeps the rows and says VOID, like Via does
+  for(const id in SH.nota)if(!seen.has(id))jobs.push({id,gone:true,p:{nota:SH.nota[id],void:true}});
   return jobs;
 }
 function shBaseline(){SH.sent={};SH.nota={};for(const e of D().entries)if(e.t==='sale'&&e.nota){try{SH.sent[e.id]=JSON.stringify(shSale(e));SH.nota[e.id]=e.nota;}catch(_){}}}
@@ -2388,7 +2392,7 @@ function pageCatat(){
     if(f.sub==='cost'&&f.when==='later')body+=`<p class="small" style="margin:-4px 4px 0">${L('Nothing is taken out yet. On that date the app reminds you, and you press Paid.','Belum ada uang keluar. Di tanggal itu aplikasi mengingatkan, lalu tekan Sudah bayar.')}</p>`;
   }
   return `<section class="wrap narrow">${f.editId?`<a class="link" href="#sales">‹ ${L('Back to Sales','Kembali ke Penjualan')}</a>`:`<button class="link" data-act="f-back">‹ ${L('Back','Kembali')}</button>`}
-    <h1 class="h1" style="margin-top:10px">${esc(txTitle(f))}</h1>${shOn()&&!((f.kind==='out-stock'&&f.sub==='sell')||(f.kind==='in-money'&&f.sub==='shop'))?`<p class="shwarn">${L('Linked to the Google Sheet: the sheet only keeps sales and payments from shops. This record is not saved there yet, so it disappears when the page reloads.','Tersambung ke Google Sheet: sheet hanya menyimpan penjualan dan pembayaran toko. Catatan ini belum tersimpan di sana, jadi hilang kalau halaman dimuat ulang.')}</p>`:''}<div class="fform">${body}</div>
+    <h1 class="h1" style="margin-top:10px">${esc(txTitle(f))}</h1>${shOn()&&!((f.kind==='out-stock'&&f.sub==='sell')||(f.kind==='in-money'&&f.sub==='shop'))?`<p class="shwarn">${L('<b>Not saved to the sheet yet. Record this in the sheet first.</b> While the app is linked to the Google Sheet, only sales and shop payments are kept. This record disappears when the page reloads.','<b>Belum tersimpan ke sheet, catat di sheet dulu.</b> Selama app tersambung ke Google Sheet, hanya penjualan dan pembayaran toko yang tersimpan. Catatan ini hilang kalau halaman dimuat ulang.')}</p>`:''}<div class="fform">${body}</div>
     <div class="fsave"><span id="f-sum">${fsum(f)}</span><button class="btn primary" data-act="f-save">${L('Save','Simpan')}</button></div><p class="err" id="fErr"></p></section>`;
 }
 async function saveF(){
