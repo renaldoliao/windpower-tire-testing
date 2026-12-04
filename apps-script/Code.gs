@@ -30,21 +30,26 @@ function readRows() {
 function doPost(e) {
   return respond(() => {
     const body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
-    auth(body.key);
-    if (body.action === 'read') return readRows();
-    const lock = LockService.getDocumentLock();
-    lock.waitLock(20000);
-    try {
+    // signing in is the only thing allowed without a session or the key
+    if (body.action === 'signIn') return withLock(() => signIn(body.name, body.password, body.remember));
+    const who = auth(body);
+    if (body.action === 'read') { if (who.token) withLock(() => renew(who.token));
+    return Object.assign(readRows(), { user: who.name, admin: who.admin, mustChange: !!who.mustChange }); }
+    return withLock(() => {
+      if (body.action === 'signOut') return signOut(body.token);
+      if (body.action === 'setPassword') return setPassword(who, body.password);
+      if (body.action === 'listUsers') { needAdmin(who); return listUsers(); }
+      if (body.action === 'addUser') { needAdmin(who); return addUser(body.name, body.password); }
+      if (body.action === 'removeUser') { needAdmin(who); return removeUser(body.name); }
+      if (who.mustChange) throw new Error('Choose your own password first');
       if (body.action === 'saveSales') {
         // rows in Via's sheet are never deleted: a removed or voided sale is marked VOID where it stands
-        const saved = (body.sales || []).map(s => (s.remove || s.void) ? voidSale(s) : saveSale(s));
+        const saved = (body.sales || []).map(s => (s.remove || s.void) ? voidSale(s, who) : saveSale(s, who));
         SpreadsheetApp.flush();
         return { ok: true, saved: saved };
       }
       throw new Error('Unknown action: ' + body.action);
-    } finally {
-      lock.releaseLock();
-    }
+    });
   });
 }
 
@@ -52,7 +57,7 @@ function doPost(e) {
 
 // s = { nota:'00708', date:'01-12-26', shop:'Acun', lines:[{type:'7.50-16 WGC29', qty:10, price:1935000}],
 //       payment:'due 15-12-26', notes:'trf bella 03/12' | null, void:false }
-function saveSale(s) {
+function saveSale(s, who) {
   if (!s || !String(s.nota || '').trim()) throw new Error('Sale has no invoice number');
   const sh = tab(), last = lastRow(sh);
   const vals = last >= FIRST ? sh.getRange(FIRST, 1, last - FIRST + 1, 5).getDisplayValues() : [];
@@ -92,11 +97,12 @@ function saveSale(s) {
   if (keepNotes) out[0][9] = oldNotes;
   sh.getRange(row, 1, out.length, 10).setValues(out);
 
+  stamp(sh, row, who);
   return { nota: s.nota, row: row, rows: out.length, created: !p.found };
 }
 
 // Via's own way: the rows stay, the customer cell says VOID. Nothing else is touched.
-function voidSale(s) {
+function voidSale(s, who) {
   const sh = tab(), last = lastRow(sh);
   const vals = last >= FIRST ? sh.getRange(FIRST, 1, last - FIRST + 1, 5).getDisplayValues() : [];
   const p = planRows(vals, s.was ? Object.assign({}, s, { nota: s.was }) : s, FIRST);
@@ -105,6 +111,7 @@ function voidSale(s) {
   // type, qty, price, total and payment are emptied so the Total column no longer counts it
   sh.getRange(p.row, 4).setValue('VOID');
   sh.getRange(p.row, 5, p.oldLen, 5).clearContent();
+  stamp(sh, p.row, who);
   return { nota: s.nota, row: p.row, voided: true };
 }
 
@@ -180,10 +187,130 @@ function respond(fn) {
   return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
 }
 
-function auth(k) {
-  const key = PropertiesService.getScriptProperties().getProperty('KEY') || '';
-  if (!key) throw new Error('No KEY set. In Apps Script: Project Settings -> Script properties -> add KEY.');
-  if (k !== key) throw new Error('Wrong key');
+/* ---------- who is calling ---------- */
+// Two ways in: a person's session (after signing in with name + password),
+// or the KEY in Script properties, which only Kevin uses, to manage people.
+
+const SESSION_DAYS = 30, SHORT_HOURS = 12, MAX_TRIES = 5, LOCK_MINUTES = 15, MIN_PASSWORD = 8, MIN_KEY = 16;
+const props = () => PropertiesService.getScriptProperties();
+const getJSON = k => { try { return JSON.parse(props().getProperty(k) || '{}'); } catch (x) { return {}; } };
+const putJSON = (k, v) => props().setProperty(k, JSON.stringify(v));
+const low = n => String(n || '').trim().toLowerCase().replace(/\s+/g, ' ');
+
+function auth(body) {
+  if (body.key) {
+    const key = props().getProperty('KEY') || '';
+    if (!key) throw new Error('No KEY set. In Apps Script: Project Settings -> Script properties -> add KEY.');
+    if (key.length < MIN_KEY) throw new Error('The KEY is too short. Make it at least ' + MIN_KEY + ' characters in Script properties.');
+    if (body.key !== key) throw new Error('Wrong key');
+    return { name: 'admin', admin: true };
+  }
+  const ses = getJSON('SESSIONS')[body.token || ''];
+  if (!ses || ses.exp < Date.now()) throw new Error('Signed out. Please sign in again.');
+  const u = getJSON('USERS')[ses.u];
+  if (!u) throw new Error('Signed out. Please sign in again.');
+  return { name: u.name, admin: false, mustChange: !!u.mustChange, token: body.token };
+}
+
+function needAdmin(who) { if (!who.admin) throw new Error('Only Kevin can manage people'); }
+
+function hashPw(pw, salt) {
+  let h = salt + '|' + pw;
+  for (let i = 0; i < 300; i++) {
+    h = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, h, Utilities.Charset.UTF_8)
+      .map(b => ((b + 256) % 256).toString(16).padStart(2, '0')).join('');
+  }
+  return h;
+}
+
+function signIn(name, pw, remember) {
+  const k = low(name), cache = CacheService.getScriptCache(), fk = 'fail:' + k;
+  const fails = Number(cache.get(fk) || 0);
+  if (fails >= MAX_TRIES) throw new Error('Too many wrong tries. Try again in ' + LOCK_MINUTES + ' minutes.');
+  const u = getJSON('USERS')[k];
+  const ok = u && hashPw(String(pw || ''), u.salt) === u.hash;
+  if (!u) hashPw(String(pw || ''), 'x'); // same time taken whether or not the name exists
+  if (!ok) {
+    cache.put(fk, String(fails + 1), LOCK_MINUTES * 60);
+    throw new Error('Wrong name or password');
+  }
+  cache.remove(fk);
+  const all = getJSON('SESSIONS'), now = Date.now(), token = Utilities.getUuid() + Utilities.getUuid();
+  Object.keys(all).forEach(t => { if (all[t].exp < now) delete all[t]; });
+  all[token] = remember ? { u: k, exp: now + SESSION_DAYS * 864e5, r: 1 } : { u: k, exp: now + SHORT_HOURS * 36e5 };
+  putJSON('SESSIONS', all);
+  return { ok: true, token: token, name: u.name, mustChange: !!u.mustChange };
+}
+
+// "keep me signed in": each time the app opens, the 30 days start again
+function renew(token) {
+  const all = getJSON('SESSIONS'), t = all[token], now = Date.now();
+  if (!t || !t.r || t.exp - now > (SESSION_DAYS - 1) * 864e5) return;
+  t.exp = now + SESSION_DAYS * 864e5;
+  putJSON('SESSIONS', all);
+}
+
+function signOut(token) {
+  const all = getJSON('SESSIONS');
+  delete all[token || ''];
+  putJSON('SESSIONS', all);
+  return { ok: true };
+}
+
+function setPassword(who, pw) {
+  if (who.admin) throw new Error('Sign in with your own name to change your password');
+  if (String(pw || '').length < MIN_PASSWORD) throw new Error('Use at least ' + MIN_PASSWORD + ' characters');
+  const users = getJSON('USERS'), k = low(who.name), salt = Utilities.getUuid();
+  if (!users[k]) throw new Error('Signed out. Please sign in again.');
+  users[k] = Object.assign(users[k], { salt: salt, hash: hashPw(String(pw), salt), mustChange: false });
+  putJSON('USERS', users);
+  return { ok: true };
+}
+
+// add a person, or give an existing person a new temporary password; they choose their own at first sign-in
+function addUser(name, pw) {
+  const n = String(name || '').trim(), k = low(n);
+  if (!n) throw new Error('Type a name');
+  if (String(pw || '').length < MIN_PASSWORD) throw new Error('Temporary password: at least ' + MIN_PASSWORD + ' characters');
+  const users = getJSON('USERS'), salt = Utilities.getUuid();
+  users[k] = { name: n, salt: salt, hash: hashPw(String(pw), salt), mustChange: true };
+  putJSON('USERS', users);
+  endSessions(k);
+  return { ok: true, name: n };
+}
+
+function removeUser(name) {
+  const users = getJSON('USERS'), k = low(name);
+  delete users[k];
+  putJSON('USERS', users);
+  endSessions(k);
+  return { ok: true };
+}
+
+function endSessions(k) {
+  const all = getJSON('SESSIONS');
+  Object.keys(all).forEach(t => { if (all[t].u === k) delete all[t]; });
+  putJSON('SESSIONS', all);
+}
+
+function listUsers() {
+  const users = getJSON('USERS'), ses = getJSON('SESSIONS'), now = Date.now();
+  return { ok: true, users: Object.keys(users).map(k => ({
+    name: users[k].name, mustChange: !!users[k].mustChange,
+    devices: Object.keys(ses).filter(t => ses[t].u === k && ses[t].exp > now).length })) };
+}
+
+// a small note on the invoice number cell says who last changed it from the app; no values change
+function stamp(sh, row, who) {
+  if (!who) return;
+  const when = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'd MMM yyyy HH:mm');
+  sh.getRange(row, 2).setNote('Changed in the app by ' + who.name + ', ' + when);
+}
+
+function withLock(fn) {
+  const lock = LockService.getDocumentLock();
+  lock.waitLock(20000);
+  try { return fn(); } finally { lock.releaseLock(); }
 }
 
 function tab() {
