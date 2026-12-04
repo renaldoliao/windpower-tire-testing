@@ -2051,7 +2051,12 @@ async function shCall(body,asAdmin){
   return j;
 }
 function ssGet(k){try{return sessionStorage.getItem(k);}catch(_){return null;}}
-function shForget(){['wb-sheet-token','wb-sheet-user'].forEach(k=>{try{localStorage.removeItem(k);}catch(_){}try{sessionStorage.removeItem(k);}catch(_){}});}
+function shForget(){['wb-sheet-token','wb-sheet-user','wb-sheet-copy'].forEach(k=>{try{localStorage.removeItem(k);}catch(_){}try{sessionStorage.removeItem(k);}catch(_){}});}
+// the last rows read from the sheet, so the app opens on Via's own data at once and then updates quietly
+function shCopySave(rows){const v=JSON.stringify({rows,at:Date.now(),url:SH.url,who:SH.token?SH.user:'key'});
+  try{if(SH.key||lsGet('wb-sheet-token'))localStorage.setItem('wb-sheet-copy',v);else sessionStorage.setItem('wb-sheet-copy',v);}catch(_){try{localStorage.removeItem('wb-sheet-copy');}catch(_){} }}
+function shCopyGet(){try{const c=JSON.parse(localStorage.getItem('wb-sheet-copy')||sessionStorage.getItem('wb-sheet-copy')||'null');
+  if(c&&c.url===SH.url&&Array.isArray(c.rows)&&c.who===(SH.token?SH.user:'key'))return c;}catch(_){}return null;}
 function shSaveMe(){const keep=SH.keep!==undefined?SH.keep:!!lsGet('wb-sheet-token');shForget();
   if(keep){lsSet('wb-sheet-token',SH.token);lsSet('wb-sheet-user',SH.user);}
   else try{sessionStorage.setItem('wb-sheet-token',SH.token);sessionStorage.setItem('wb-sheet-user',SH.user);lsSet('wb-sheet-user',SH.user);}catch(_){}}
@@ -2060,7 +2065,7 @@ function shSignedOut(msg){const u=SH.user;SH.token='';SH.user='';SH.loaded=false
 async function shFlush(){
   if(!shOn()||SH.busy)return;const jobs=shScan();if(!jobs.length)return;
   SH.busy=true;shState('busy');
-  try{await shCall({action:'saveSales',sales:jobs.map(j=>j.p)});
+  try{await shCall({action:'saveSales',sales:jobs.map(j=>j.p)});SH.wseq=(SH.wseq||0)+1;
     jobs.forEach(j=>{if(j.gone){delete SH.sent[j.id];delete SH.nota[j.id];}else if(!j.old){SH.sent[j.id]=j.fp;SH.nota[j.id]=j.p.nota;}});
     SH.at=Date.now();const k=jobs.filter(j=>!j.old).length;
     shState('ok',L(`Saved to the sheet: ${k} invoice${k===1?'':'s'} (${new Date().toLocaleTimeString(LOC(),{hour:'2-digit',minute:'2-digit'})}).`,`Tersimpan di sheet: ${k} nota (${new Date().toLocaleTimeString(LOC(),{hour:'2-digit',minute:'2-digit'})}).`));}
@@ -2143,32 +2148,51 @@ function shParse(rows){
   return {contacts,entries,rep};
 }
 
-async function shLoad(){
-  if(!shIn())return;
-  if(shOn()&&shScan().length){clearTimeout(SH.timer);await shFlush();if(shOn()&&shScan().length){toast(L('Some changes have not reached the sheet yet. Try again in a moment.','Ada perubahan yang belum masuk ke sheet. Coba lagi sebentar.'));return;}}
-  SH.loaded=false;shState('load');
+function shApply(rows,first){
+  const prods=JSON.parse(JSON.stringify(DEMO().products)),keep=S.live.setup&&S.live.setup.accts?S.live.setup:null;
+  // an open form survives a quiet update: remember its shop by name, its sale by id
+  const formOpen=!first&&(S.draft||S.editing),shopName=S.draft&&S.draft.k&&S.live.contacts&&S.live.contacts[S.draft.k]?S.live.contacts[S.draft.k].name:null,editId=S.editing&&S.editing.id;
+  S.live.products=prods; // products must exist before parsing
+  S.demo=false;S.ver++;S.cache={};
+  const {contacts,entries,rep}=shParse(rows||[]);
+  S.live.contacts=contacts;S.live.entries=entries;S.live.setup=Object.assign({name:'Windpower Books'},keep&&keep.name!=='Example Windpower Distributor'?keep:{});
+  if(formOpen){
+    if(shopName){const k=Object.keys(contacts).find(id=>contacts[id].name===shopName);if(k)S.draft.k=k;}
+    if(editId){const e=entries.find(x=>x.id===editId);if(e)S.editing=e;}
+  }else{S.priceEdits={};S.draft=null;S.editing=null;S.formMounted=false;}
+  S.ver++;S.cache={};SH.report=rep;shBaseline();SH.loaded=true;S.ready.d=1;
+  if(first)S.sl.month=today().slice(0,7);
+  return rep;
+}
+async function shLoad(opts){
+  opts=opts||{};if(!shIn())return;
+  if(shOn()&&shScan().length){clearTimeout(SH.timer);await shFlush();if(shOn()&&shScan().length){if(!opts.quiet)toast(L('Some changes have not reached the sheet yet. Try again in a moment.','Ada perubahan yang belum masuk ke sheet. Coba lagi sebentar.'));return;}}
+  const had=SH.loaded,seq=SH.wseq||0;
+  if(!had){S.ready.d=0;render();}   // nothing to show yet: grey placeholders, never the example
+  shState('load');
   try{const j=await shCall({action:'read'});
     if(j.user&&!j.admin){SH.user=j.user;shSaveMe();}
-    if(j.mustChange&&!j.admin){S.signIn=true;S.si={step:'choose'};render();return;}
-    const prods=JSON.parse(JSON.stringify(DEMO().products)),keep=S.live.setup&&S.live.setup.accts?S.live.setup:null;
-    S.live.products=prods; // products must exist before parsing
-    S.demo=false;S.ver++;S.cache={};
-    const {contacts,entries,rep}=shParse(j.rows||[]);
-    S.live.contacts=contacts;S.live.entries=entries;S.live.setup=Object.assign({name:'Windpower Books'},keep&&keep.name!=='Example Windpower Distributor'?keep:{});
-    S.priceEdits={};S.draft=null;S.editing=null;S.formMounted=false;S.ver++;S.cache={};
-    SH.report=rep;shBaseline();SH.loaded=true;SH.at=Date.now();
+    if(j.mustChange&&!j.admin){S.signIn=true;S.si={step:'choose'};S.ready.d=1;render();return;}
+    // something was saved while reading: send what is left, then read again so nothing is lost
+    if(had&&((SH.wseq||0)!==seq||shScan().length)&&(opts.n||0)<2){if(shScan().length){clearTimeout(SH.timer);await shFlush();}return shLoad(Object.assign({},opts,{n:(opts.n||0)+1}));}
+    const rep=shApply(j.rows,!had);shCopySave(j.rows||[]);SH.at=Date.now();
     shState('ok',L(`Loaded ${rep.invoices} invoices from the sheet.`,`${rep.invoices} nota dimuat dari sheet.`));
-    S.sl.month=today().slice(0,7);render();toast(L(`Loaded ${rep.invoices} invoices from the sheet`,`${rep.invoices} nota dimuat dari sheet`));}
-  catch(x){SH.loaded=false;shState('err',String(x&&x.message||x));render();}
+    render();
+    if(!opts.quiet)toast(L(`Loaded ${rep.invoices} invoices from the sheet`,`${rep.invoices} nota dimuat dari sheet`));}
+  catch(x){
+    if(/Signed out/.test(String(x&&x.message)))return;
+    if(!SH.loaded){loadBook(false);S.ready.d=1;}   // nothing saved here: an empty book and the error, not the example
+    else{clearTimeout(SH.rt);SH.rt=setTimeout(()=>shLoad({quiet:true}),30000);}   // showing the saved copy: try again quietly
+    shState('err',String(x&&x.message||x));render();}
 }
 async function shConnect(){
   const u=(document.getElementById('sh-url')||{}).value||'',k=(document.getElementById('sh-key')||{}).value||'';
   if(!/^https:\/\/script\.google(usercontent)?\.com\//.test(u.trim()))return toast(L('Paste the Apps Script link that ends in /exec.','Tempel link Apps Script yang berakhiran /exec.'));
   if(!k.trim())return toast(L('Type the key.','Isi kuncinya.'));
-  SH.url=u.trim();SH.key=k.trim();lsSet('wb-sheet-url',SH.url);lsSet('wb-sheet-key',SH.key);S.signIn=false;S.si=null;S.pp=null;await shLoad();
+  SH.url=u.trim();SH.key=k.trim();lsSet('wb-sheet-url',SH.url);lsSet('wb-sheet-key',SH.key);S.signIn=false;S.si=null;S.pp=null;SH.loaded=false;try{localStorage.removeItem('wb-sheet-copy');}catch(_){}loadBook(false);await shLoad();
 }
 async function shDisconnect(){if(shOn()&&shScan().length){clearTimeout(SH.timer);await shFlush();}clearTimeout(SH.timer);SH.url=SHEET_URL;SH.key='';SH.loaded=false;SH.report=null;SH.sent={};SH.nota={};S.pp=null;
-  try{localStorage.removeItem('wb-sheet-url');localStorage.removeItem('wb-sheet-key');}catch(_){}shState('off');loadBook(true);if(!SH.token){S.signIn=true;S.si={step:'signin'};}toast(L('Sheet disconnected. Showing example data.','Sheet diputus. Menampilkan data contoh.'));}
+  try{localStorage.removeItem('wb-sheet-url');localStorage.removeItem('wb-sheet-key');localStorage.removeItem('wb-sheet-copy');}catch(_){}shState('off');loadBook(true);if(!SH.token){S.signIn=true;S.si={step:'signin'};}toast(L('Sheet disconnected. Showing example data.','Sheet diputus. Menampilkan data contoh.'));}
 
 function sheetCard(){
   const on=!!(SH.url&&SH.key),R=SH.report;
@@ -2249,7 +2273,7 @@ async function siGo(){
   S.si={step:'signin',name,keep,busy:true};render();
   try{const r=await shCall({action:'signIn',name,password:pw,remember:keep});SH.token=r.token;SH.user=r.name;SH.keep=keep;shSaveMe();
     if(r.mustChange){S.si={step:'choose'};return render();}
-    S.signIn=false;S.si=null;S.demoOnly=false;render();await shLoad();}
+    S.signIn=false;S.si=null;S.demoOnly=false;SH.loaded=false;loadBook(false);await shLoad();}
   catch(x){S.si={step:'signin',name,keep,err:/Failed to fetch|HTTP/.test(String(x&&x.message))?L('Cannot reach the sheet. Check the internet connection.','Sheet tidak bisa dihubungi. Cek koneksi internet.'):String(x&&x.message||x)};render();}
 }
 async function siSet(){
@@ -2257,7 +2281,7 @@ async function siSet(){
   if(a.length<8){S.si={step:'choose',err:L('Use at least 8 characters.','Minimal 8 karakter.')};return render();}
   if(a!==b){S.si={step:'choose',err:L('The two passwords are not the same.','Kedua password tidak sama.')};return render();}
   S.si={step:'choose',busy:true};render();
-  try{await shCall({action:'setPassword',password:a});S.signIn=false;S.si=null;toast(L('Password saved','Password tersimpan'));render();await shLoad();}
+  try{await shCall({action:'setPassword',password:a});S.signIn=false;S.si=null;toast(L('Password saved','Password tersimpan'));SH.loaded=false;loadBook(false);await shLoad();}
   catch(x){S.si={step:'choose',err:String(x&&x.message||x)};render();}
 }
 async function siOut(){
@@ -3583,8 +3607,13 @@ function loadBook(example){
 function boot(){
   S.lang=lsGet('wb-lang2')||'en';if(document.documentElement)document.documentElement.lang=S.lang;
   S.me={name:lsGet('wb-me')||'Via',email:'',role:'owner'};S.mode='live';S.canWrite=true;S.assets=true;S.demo=false;
-  S.ready={p:1,c:1,d:1,m:1};loadBook(true);
-  if(shIn())shLoad();else if(SH.url){S.signIn=true;S.si={step:'signin'};render();}
+  S.ready={p:1,c:1,d:1,m:1};
+  if(shIn()){const c=shCopyGet();
+    if(c){shApply(c.rows,true);SH.at=c.at;shState('load');render();shLoad({quiet:true});}
+    else{loadBook(false);shLoad({quiet:true});}
+    return;}
+  loadBook(true);
+  if(SH.url){S.signIn=true;S.si={step:'signin'};render();}
 }
 boot();
 })();
