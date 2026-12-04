@@ -3,7 +3,7 @@
 The app reads Via's **Bookeeping Windpower** tab and writes every new or changed sale back into it, in her own layout.
 `Code.gs` is the small script that sits inside the spreadsheet and does the reading and writing.
 
-**Test on the working copy first:** "Windpower Bookkeeping (working copy for the app)" in the hello@1801.studio Drive.
+**Test on the working copy first:** "Windpower Bookkeeping (working copy for the app)" in Kevin's Google Drive.
 Only repeat these steps on Via's real spreadsheet once the copy looks right.
 
 ## 1. Add the script to the spreadsheet
