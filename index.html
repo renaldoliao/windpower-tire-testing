@@ -792,6 +792,7 @@ table.colt tr.grp td{background:var(--paper);padding-top:16px}
 }
 .shwarn{background:color-mix(in srgb,var(--loss) 8%,var(--sheet));border-radius:18px;padding:12px 16px;font-size:14px;line-height:1.45;margin:12px 0 0}
 .needdata{display:flex;flex-direction:column;justify-content:center;min-height:160px}
+body.signing #tabbar,body.signing #nav,body.signing .chatHead,body.signing #chatBtn,body.signing #chat{display:none!important}
 </style>
 </head>
 <body>
@@ -1965,8 +1966,10 @@ function pageCollect(){
 /* -------- link to Via's Google Sheet ("Bookeeping Windpower" tab) --------
    Sales load from the sheet when the app opens. Every sale or payment saved here is written back to the sheet
    in Via's own layout by the Apps Script in apps-script/Code.gs. Only what changed is sent. */
-const SH={assume:lsGet('wb-sheet-assume')!=='owed',url:lsGet('wb-sheet-url')||'',key:lsGet('wb-sheet-key')||'',sent:{},nota:{},timer:0,busy:false,state:'off',msg:'',at:0,report:null,loaded:false};
-const shOn=()=>!!(SH.url&&SH.key&&SH.loaded);
+const SHEET_URL='https://script.google.com/macros/s/AKfycbwk6JrDGvkiLtYxy_J8OGG06DVEb-0lYv-CELvVqKBxIexl_SfHnvqi7bb774IF0t_K/exec';
+const SH={assume:lsGet('wb-sheet-assume')!=='owed',url:lsGet('wb-sheet-url')||SHEET_URL,key:lsGet('wb-sheet-key')||'',token:lsGet('wb-sheet-token')||ssGet('wb-sheet-token')||'',user:lsGet('wb-sheet-user')||ssGet('wb-sheet-user')||'',sent:{},nota:{},timer:0,busy:false,state:'off',msg:'',at:0,report:null,loaded:false};
+const shOn=()=>!!(SH.url&&(SH.token||SH.key)&&SH.loaded);
+const shIn=()=>!!(SH.url&&(SH.token||SH.key));
 /* Via's sheet does not keep stock, so while linked to it a low count only warns instead of blocking a sale */
 const stockStrict=()=>!SH.loaded;
 const shNorm=v=>String(v||'').trim().replace(/^0+/,'');
@@ -2027,7 +2030,7 @@ function shScan(){
 function shBaseline(){SH.sent={};SH.nota={};for(const e of D().entries)if(e.t==='sale'&&e.nota){try{SH.sent[e.id]=JSON.stringify(shSale(e));SH.nota[e.id]=e.nota;}catch(_){}}}
 function shState(k,msg){SH.state=k;SH.msg=msg||'';const el=document.getElementById('sh-status');if(el)el.textContent=shStatusText();else schedule();}
 function shStatusText(){
-  if(!SH.url||!SH.key)return L('Not connected.','Belum tersambung.');
+  if(!shIn())return L('Not connected.','Belum tersambung.');
   if(SH.state==='load')return L('Loading sales from the sheet…','Memuat penjualan dari sheet…');
   if(SH.state==='busy')return L('Writing to the sheet…','Menulis ke sheet…');
   if(SH.state==='err')return L('Could not reach the sheet: ','Sheet tidak bisa dihubungi: ')+SH.msg+(SH.loaded?L(' Trying again in 30 seconds.',' Dicoba lagi dalam 30 detik.'):L(' Check the link and key, then connect again.',' Cek link dan kuncinya, lalu sambungkan lagi.'));
@@ -2039,11 +2042,21 @@ function shStatusText(){
 if(typeof addEventListener==='function')addEventListener('pagehide',()=>{try{if(!shOn())return;const jobs=shScan();if(!jobs.length)return;clearTimeout(SH.timer);fetch(SH.url,{method:'POST',keepalive:true,headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({key:SH.key,action:'saveSales',sales:jobs.map(j=>j.p)})});}catch(_){}});
 if(typeof addEventListener==='function')addEventListener('beforeunload',ev=>{try{if(shOn()&&(SH.busy||shScan().length)){ev.preventDefault();ev.returnValue='';}}catch(_){}});
 function shSoon(){if(!shOn())return;clearTimeout(SH.timer);SH.timer=setTimeout(shFlush,1500);}
-async function shCall(body){
-  const r=await fetch(SH.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({key:SH.key},body))});
+async function shCall(body,asAdmin){
+  const who=asAdmin||!SH.token?{key:SH.key}:{token:SH.token};
+  const r=await fetch(SH.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign(who,body))});
   if(!r.ok)throw new Error('HTTP '+r.status);
-  const j=await r.json();if(!j.ok)throw new Error(j.error||'The sheet said no');return j;
+  const j=await r.json();
+  if(!j.ok){const m=j.error||'The sheet said no';if(/Signed out/.test(m)&&!asAdmin)shSignedOut(m);throw new Error(m);}
+  return j;
 }
+function ssGet(k){try{return sessionStorage.getItem(k);}catch(_){return null;}}
+function shForget(){['wb-sheet-token','wb-sheet-user'].forEach(k=>{try{localStorage.removeItem(k);}catch(_){}try{sessionStorage.removeItem(k);}catch(_){}});}
+function shSaveMe(){const keep=SH.keep!==undefined?SH.keep:!!lsGet('wb-sheet-token');shForget();
+  if(keep){lsSet('wb-sheet-token',SH.token);lsSet('wb-sheet-user',SH.user);}
+  else try{sessionStorage.setItem('wb-sheet-token',SH.token);sessionStorage.setItem('wb-sheet-user',SH.user);lsSet('wb-sheet-user',SH.user);}catch(_){}}
+function shSignedOut(msg){const u=SH.user;SH.token='';SH.user='';SH.loaded=false;shForget();if(u)lsSet('wb-sheet-user',u);
+  if(!SH.key){S.signIn=true;S.si={step:'signin',err:msg?L('You were signed out. Please sign in again.','Anda keluar. Silakan masuk lagi.'):''};loadBook(true);}render();}
 async function shFlush(){
   if(!shOn()||SH.busy)return;const jobs=shScan();if(!jobs.length)return;
   SH.busy=true;shState('busy');
@@ -2131,10 +2144,12 @@ function shParse(rows){
 }
 
 async function shLoad(){
-  if(!SH.url||!SH.key)return;
+  if(!shIn())return;
   if(shOn()&&shScan().length){clearTimeout(SH.timer);await shFlush();if(shOn()&&shScan().length){toast(L('Some changes have not reached the sheet yet. Try again in a moment.','Ada perubahan yang belum masuk ke sheet. Coba lagi sebentar.'));return;}}
   SH.loaded=false;shState('load');
   try{const j=await shCall({action:'read'});
+    if(j.user&&!j.admin){SH.user=j.user;shSaveMe();}
+    if(j.mustChange&&!j.admin){S.signIn=true;S.si={step:'choose'};render();return;}
     const prods=JSON.parse(JSON.stringify(DEMO().products)),keep=S.live.setup&&S.live.setup.accts?S.live.setup:null;
     S.live.products=prods; // products must exist before parsing
     S.demo=false;S.ver++;S.cache={};
@@ -2150,19 +2165,21 @@ async function shConnect(){
   const u=(document.getElementById('sh-url')||{}).value||'',k=(document.getElementById('sh-key')||{}).value||'';
   if(!/^https:\/\/script\.google(usercontent)?\.com\//.test(u.trim()))return toast(L('Paste the Apps Script link that ends in /exec.','Tempel link Apps Script yang berakhiran /exec.'));
   if(!k.trim())return toast(L('Type the key.','Isi kuncinya.'));
-  SH.url=u.trim();SH.key=k.trim();lsSet('wb-sheet-url',SH.url);lsSet('wb-sheet-key',SH.key);await shLoad();
+  SH.url=u.trim();SH.key=k.trim();lsSet('wb-sheet-url',SH.url);lsSet('wb-sheet-key',SH.key);S.signIn=false;S.si=null;S.pp=null;await shLoad();
 }
-async function shDisconnect(){if(shOn()&&shScan().length){clearTimeout(SH.timer);await shFlush();}clearTimeout(SH.timer);SH.url='';SH.key='';SH.loaded=false;SH.report=null;SH.sent={};SH.nota={};
-  try{localStorage.removeItem('wb-sheet-url');localStorage.removeItem('wb-sheet-key');}catch(_){}shState('off');loadBook(true);toast(L('Sheet disconnected. Showing example data.','Sheet diputus. Menampilkan data contoh.'));}
+async function shDisconnect(){if(shOn()&&shScan().length){clearTimeout(SH.timer);await shFlush();}clearTimeout(SH.timer);SH.url=SHEET_URL;SH.key='';SH.loaded=false;SH.report=null;SH.sent={};SH.nota={};S.pp=null;
+  try{localStorage.removeItem('wb-sheet-url');localStorage.removeItem('wb-sheet-key');}catch(_){}shState('off');loadBook(true);if(!SH.token){S.signIn=true;S.si={step:'signin'};}toast(L('Sheet disconnected. Showing example data.','Sheet diputus. Menampilkan data contoh.'));}
 
 function sheetCard(){
   const on=!!(SH.url&&SH.key),R=SH.report;
+  const me=SH.token?`<div class="row" style="align-items:center;gap:12px"><span>${L('Signed in as','Masuk sebagai')} <b>${esc(SH.user)}</b></span><button class="btn" type="button" data-act="si-out">${L('Sign out','Keluar')}</button></div>`:'';
   const list=(t,a,f)=>a&&a.length?`<details><summary class="small">${esc(t)} (${a.length})</summary><p class="small">${a.slice(0,60).map(f).map(esc).join('<br>')}</p></details>`:'';
   return `<div class="stack" style="gap:8px;margin-top:18px"><span class="micro">Google Sheet</span>
     <p class="hint">${L('Links this book to the "Bookeeping Windpower" tab. Sales load from the sheet when the app opens, and every sale or payment saved here is written back to it in the same layout.','Menyambungkan buku ini ke tab "Bookeeping Windpower". Penjualan dimuat dari sheet saat aplikasi dibuka, dan setiap penjualan atau pembayaran yang disimpan di sini ditulis kembali ke sheet dengan format yang sama.')}</p>
-    ${F(L('Apps Script link (ends in /exec)','Link Apps Script (berakhiran /exec)'),`<input id="sh-url" value="${esc(SH.url)}" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off">`)}
+    ${me}
+    ${SH.key?`${F(L('Apps Script link (ends in /exec)','Link Apps Script (berakhiran /exec)'),`<input id="sh-url" value="${esc(SH.url)}" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off">`)}
     ${F(L('Key','Kunci'),`<input id="sh-key" type="password" value="${esc(SH.key)}" autocomplete="off">`)}
-    <div class="row"><button class="btn primary" type="button" data-act="sh-connect">${on?L('Save and load again','Simpan dan muat ulang'):L('Connect and load sales','Sambungkan dan muat penjualan')}</button>${on?`<button class="btn" type="button" data-act="sh-off">${L('Disconnect','Putuskan')}</button>`:''}</div>
+    <div class="row"><button class="btn primary" type="button" data-act="sh-connect">${on?L('Save and load again','Simpan dan muat ulang'):L('Connect and load sales','Sambungkan dan muat penjualan')}</button>${on?`<button class="btn" type="button" data-act="sh-off">${L('Disconnect','Putuskan')}</button>`:''}</div>`:`<div class="row"><button class="btn" type="button" data-act="sh-reload">${L('Load again from the sheet','Muat ulang dari sheet')}</button></div>`}
     <p class="small" id="sh-status">${esc(shStatusText())}</p>
     ${R?`<p class="small">${esc(L(`From the sheet: ${R.invoices} invoices, ${R.from?dm(R.from):''} to ${R.to?dm(R.to):''}. Paid when sold: ${R.paidNow}. Paid later: ${R.paidLater}. Part paid: ${R.partial}. Cheques: ${R.cheque}. Void: ${R.voids}. Counted as paid with no note: ${R.assumed.length} (${rp(R.assumedAmt)}). Still owed: ${R.open} (${rp(R.openAmt)}).`,`Dari sheet: ${R.invoices} nota, ${R.from?dm(R.from):''} s/d ${R.to?dm(R.to):''}. Lunas saat jual: ${R.paidNow}. Dibayar kemudian: ${R.paidLater}. Bayar sebagian: ${R.partial}. Giro: ${R.cheque}. Void: ${R.voids}. Dianggap lunas tanpa catatan: ${R.assumed.length} (${rp(R.assumedAmt)}). Belum dibayar: ${R.open} (${rp(R.openAmt)}).`))}</p>
       <p class="small">${esc(L('Invoices with no payment note:','Nota tanpa catatan pembayaran:'))} <button class="btn${SH.assume?' primary':''}" type="button" data-act="sh-assume" data-v="paid">${L('Paid if due over 30 days ago','Lunas jika lewat 30 hari')}</button> <button class="btn${SH.assume?'':' primary'}" type="button" data-act="sh-assume" data-v="owed">${L('Always still owed','Selalu belum dibayar')}</button></p>
@@ -2171,7 +2188,7 @@ function sheetCard(){
       ${list(L('Rows with no price','Baris tanpa harga'),R.noPrice,x=>`Row ${x.row} · ${x.nota}`)}
       ${list(L('Dates that could not be read, previous date used','Tanggal tidak terbaca, dipakai tanggal sebelumnya'),R.badDate,x=>`Row ${x.row} · "${x.text}"`)}
       ${list(L('Unknown tire types, skipped','Jenis ban tidak dikenal, dilewati'),R.unknownTire,x=>`Row ${x.row} · ${x.text}`)}`:''}
-  </div>`;
+  </div>${peopleCard()}`;
 }
 
 /* -------- invoices the sheet says nothing about: Ci Via confirms paid or not -------- */
@@ -2207,6 +2224,69 @@ async function checkAnswer(id,ans){
   if(ans==='paid'&&!r)await saveEntry({id:'r'+id+'-ok',t:'recv',d:e.due||e.d,ts:Date.now(),k:e.k,a:entryTotal(e),acct:'cash',alloc:[id],method:'cash',note:'Confirmed paid by Via',by:'Sheet',fromSheet:true});
   const c=clone(e);c.confirm=ans;S.sl.flash=id;await saveEntry(c);
   toast(ans==='paid'?L(`${e.nota}: paid`,`${e.nota}: sudah bayar`):L(`${e.nota}: still owed, now in Not fully paid`,`${e.nota}: belum bayar, masuk ke Belum lunas`));
+}
+
+/* -------- signing in: each person with their own name and password -------- */
+function pageSignIn(){
+  const si=S.si||{step:'signin'},err=si.err?`<p class="err" style="margin:0">${esc(si.err)}</p>`:'';
+  const box=(h,body)=>`<section class="wrap narrow" style="max-width:440px;margin-top:6vh"><div class="card" style="padding:28px 26px"><h1 class="h1" style="font-size:30px;margin:0 0 6px">${h}</h1>${body}</div></section>`;
+  if(si.step==='choose')return box(L('Choose your own password','Buat password sendiri'),`<p class="small" style="margin:0 0 16px">${L('You signed in with a temporary password. Choose one only you know, at least 8 characters.','Anda masuk dengan password sementara. Buat password yang hanya Anda tahu, minimal 8 karakter.')}</p>
+    <form class="stack" style="gap:12px" onsubmit="return false">${F(L('New password','Password baru'),`<input id="si-new" type="password" autocomplete="new-password" minlength="8">`)}${F(L('Type it again','Ketik lagi'),`<input id="si-new2" type="password" autocomplete="new-password" minlength="8">`)}
+    ${err}<button class="btn primary" type="submit" data-act="si-set"${si.busy?' disabled':''}>${si.busy?L('Saving…','Menyimpan…'):L('Save password','Simpan password')}</button></form>`);
+  if(si.step==='admin')return box(L('Connect with the key','Sambungkan dengan kunci'),`<p class="small" style="margin:0 0 16px">${L('For Kevin, to manage who can sign in.','Untuk Kevin, mengatur siapa yang bisa masuk.')}</p>
+    <form class="stack" style="gap:12px" onsubmit="return false">${F(L('Apps Script link (ends in /exec)','Link Apps Script (berakhiran /exec)'),`<input id="sh-url" value="${esc(SH.url)}" autocomplete="off">`)}${F(L('Key','Kunci'),`<input id="sh-key" type="password" autocomplete="off">`)}
+    <button class="btn primary" type="submit" data-act="sh-connect">${L('Connect','Sambungkan')}</button><button class="link" type="button" data-act="si-back">‹ ${L('Back to sign in','Kembali ke masuk')}</button></form>`);
+  return box(L('Sign in','Masuk'),`<p class="small" style="margin:0 0 16px">Windpower Books</p>
+    <form class="stack" style="gap:12px" onsubmit="return false">${F(L('Name','Nama'),`<input id="si-name" autocomplete="username" autocapitalize="words" value="${esc(si.name||SH.user||lsGet('wb-sheet-user')||'')}">`)}${F(L('Password','Password'),`<input id="si-pw" type="password" autocomplete="current-password">`)}
+    <label class="row" style="gap:8px;align-items:center;cursor:pointer"><input id="si-keep" type="checkbox"${si.keep===false?'':' checked'} style="width:18px;height:18px"><span>${L('Keep me signed in','Tetap masuk')}</span></label>
+    <p class="small" style="margin:-6px 0 0">${L('Untick on a shared phone or computer.','Hapus centang di HP atau komputer bersama.')}</p>
+    ${err}<button class="btn primary" type="submit" data-act="si-go"${si.busy?' disabled':''}>${si.busy?L('Signing in…','Masuk…'):L('Sign in','Masuk')}</button></form>
+    <p class="small" style="margin:18px 0 0;display:flex;gap:16px;flex-wrap:wrap"><button class="link" data-act="si-demo">${L('See the example (nothing is saved)','Lihat contoh (tidak disimpan)')}</button><button class="link" data-act="si-admin">${L('Kevin: use the key','Kevin: pakai kunci')}</button></p>`);
+}
+async function siGo(){
+  const name=($('#si-name')||{}).value||'',pw=($('#si-pw')||{}).value||'',keep=!!($('#si-keep')||{}).checked;
+  if(!name.trim()||!pw){S.si={step:'signin',name,keep,err:L('Type your name and password.','Isi nama dan password.')};return render();}
+  S.si={step:'signin',name,keep,busy:true};render();
+  try{const r=await shCall({action:'signIn',name,password:pw,remember:keep});SH.token=r.token;SH.user=r.name;SH.keep=keep;shSaveMe();
+    if(r.mustChange){S.si={step:'choose'};return render();}
+    S.signIn=false;S.si=null;S.demoOnly=false;render();await shLoad();}
+  catch(x){S.si={step:'signin',name,keep,err:/Failed to fetch|HTTP/.test(String(x&&x.message))?L('Cannot reach the sheet. Check the internet connection.','Sheet tidak bisa dihubungi. Cek koneksi internet.'):String(x&&x.message||x)};render();}
+}
+async function siSet(){
+  const a=($('#si-new')||{}).value||'',b=($('#si-new2')||{}).value||'';
+  if(a.length<8){S.si={step:'choose',err:L('Use at least 8 characters.','Minimal 8 karakter.')};return render();}
+  if(a!==b){S.si={step:'choose',err:L('The two passwords are not the same.','Kedua password tidak sama.')};return render();}
+  S.si={step:'choose',busy:true};render();
+  try{await shCall({action:'setPassword',password:a});S.signIn=false;S.si=null;toast(L('Password saved','Password tersimpan'));render();await shLoad();}
+  catch(x){S.si={step:'choose',err:String(x&&x.message||x)};render();}
+}
+async function siOut(){
+  if(shOn()&&shScan().length){clearTimeout(SH.timer);await shFlush();}
+  const t=SH.token;try{if(t)await shCall({action:'signOut',token:t});}catch(_){}
+  clearTimeout(SH.timer);SH.sent={};SH.nota={};SH.report=null;
+  if(SH.key){SH.token='';SH.user='';shForget();render();return;}
+  shSignedOut('');S.si={step:'signin'};toast(L('Signed out','Sudah keluar'));
+}
+
+/* -------- people who can sign in (Kevin, with the key) -------- */
+async function ppLoad(){try{const r=await shCall({action:'listUsers'},true);S.pp={list:r.users};}catch(x){S.pp={err:String(x&&x.message||x)};}render();}
+async function ppAdd(){
+  const n=($('#pp-name')||{}).value||'',pw=($('#pp-pw')||{}).value||'';
+  try{await shCall({action:'addUser',name:n,password:pw},true);toast(L(`${n.trim()} can sign in. Send the temporary password privately.`,`${n.trim()} bisa masuk. Kirim password sementara secara pribadi.`));await ppLoad();}
+  catch(x){S.pp=Object.assign({},S.pp,{err:String(x&&x.message||x)});render();}
+}
+async function ppRemove(name){
+  if(S.ppRm!==name){S.ppRm=name;return render();}
+  S.ppRm=null;try{await shCall({action:'removeUser',name},true);toast(L(`${name} can no longer sign in`,`${name} tidak bisa masuk lagi`));await ppLoad();}catch(x){S.pp=Object.assign({},S.pp,{err:String(x&&x.message||x)});render();}
+}
+function peopleCard(){
+  if(!SH.key)return '';const P=S.pp;
+  const rows=P&&P.list?(P.list.length?P.list.map(u=>`<div class="row" style="justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)"><span><b>${esc(u.name)}</b> <span class="small">${u.mustChange?L('· has not chosen a password yet','· belum membuat password'):L(`· signed in on ${u.devices} device${u.devices===1?'':'s'}`,`· masuk di ${u.devices} perangkat`)}</span></span><button class="btn" type="button" data-act="pp-rm" data-v="${esc(u.name)}">${S.ppRm===u.name?L('Tap again to remove','Tekan lagi untuk hapus'):L('Remove','Hapus')}</button></div>`).join(''):`<p class="small">${L('Nobody yet.','Belum ada.')}</p>`):'';
+  return `<div class="stack" style="gap:8px;margin-top:18px"><span class="micro">${L('People who can sign in','Yang bisa masuk')}</span>
+    <p class="hint">${L('Add a person with a temporary password and send it to them privately. They choose their own the first time they sign in. Adding a name that already exists gives that person a new temporary password.','Tambah orang dengan password sementara dan kirim secara pribadi. Mereka membuat password sendiri saat pertama masuk. Menambah nama yang sudah ada memberi password sementara baru.')}</p>
+    ${P?rows:`<button class="btn" type="button" data-act="pp-load">${L('Show people','Tampilkan')}</button>`}
+    ${P&&P.err?`<p class="err">${esc(P.err)}</p>`:''}
+    <div class="row" style="gap:8px;align-items:flex-end">${F(L('Name','Nama'),`<input id="pp-name" autocomplete="off" placeholder="Via">`)}${F(L('Temporary password','Password sementara'),`<input id="pp-pw" autocomplete="off" placeholder="${L('8+ characters','8+ karakter')}">`)}<button class="btn primary" type="button" data-act="pp-add">${L('Add','Tambah')}</button></div></div>`;
 }
 
 /* -------- clean printouts of Sales, Stock, Costs and Money (for paper) -------- */
@@ -2485,6 +2565,17 @@ document.addEventListener('click',async ev=>{const b=ev.target.closest('[data-ac
   if(act==='pr-page'){printPage();return;}
   if(act==='sh-connect'){shConnect();return;}
   if(act==='sh-off'){shDisconnect();return;}
+  if(act==='si-go'){siGo();return;}
+  if(act==='si-set'){siSet();return;}
+  if(act==='si-out'){siOut();return;}
+  if(act==='si-admin'){S.si={step:'admin'};render();return;}
+  if(act==='si-back'){S.si={step:'signin'};render();return;}
+  if(act==='si-back-in'){S.signIn=true;S.demoOnly=false;S.si={step:'signin'};render();return;}
+  if(act==='si-demo'){S.signIn=false;S.demoOnly=true;S.si=null;loadBook(true);render();return;}
+  if(act==='sh-reload'){shLoad();return;}
+  if(act==='pp-load'){ppLoad();return;}
+  if(act==='pp-add'){ppAdd();return;}
+  if(act==='pp-rm'){ppRemove(b.dataset.v);return;}
   if(act==='chk-paid'||act==='chk-unpaid'){checkAnswer(b.dataset.id,act==='chk-paid'?'paid':'unpaid');return;}
   if(act==='chk-f'){S.chkF=b.dataset.v;render();return;}
   if(act==='sh-assume'){SH.assume=b.dataset.v!=='owed';lsSet('wb-sheet-assume',SH.assume?'paid':'owed');shLoad();return;}
@@ -2514,7 +2605,7 @@ const editable=()=>S.canWrite&&!S.demo&&S.mode==='live';
 
 function banner(){
   const me=(S.me&&S.me.name)||people()[0];
-  const b=[SH.url&&SH.key?`<span class="small">Google Sheet: ${esc(shStatusText())}</span><a class="link" href="#setup">${L('Settings','Pengaturan')}</a>`:`<span class="small">Example data, nothing is saved.</span><button class="link" data-act="demo-on">Reset</button><button class="link" data-act="demo-empty">Start empty</button>`];
+  const b=[shIn()?`<span class="small">${SH.token?`${L('Signed in as','Masuk sebagai')} <b>${esc(SH.user)}</b> · `:''}Google Sheet: ${esc(shStatusText())}</span>${SH.token?`<button class="link" data-act="si-out">${L('Sign out','Keluar')}</button>`:`<a class="link" href="#setup">${L('Settings','Pengaturan')}</a>`}`:S.demoOnly?`<span class="small">${L('Example data, nothing is saved.','Data contoh, tidak disimpan.')}</span><button class="link" data-act="si-back-in">${L('Sign in','Masuk')}</button>`:`<span class="small">Example data, nothing is saved.</span><button class="link" data-act="demo-on">Reset</button><button class="link" data-act="demo-empty">Start empty</button>`];
   if(S.demo)b.push(`<span>Example data. Nothing entered here is saved.</span><button class="link" data-act="demo-off">${S.mode==='live'?'Back to real records':'Back to sign in'}</button>`);
   else if(S.err)b.push(`<span class="neg">${esc(S.err)}</span>`);
   else if(S.slow&&!allReady())b.push('<span>Saved records cannot be reached yet. Check the internet connection.</span>');
@@ -3351,6 +3442,8 @@ function render(){if(S.ask){S.ask=null;drawAsk();}
   const same=S.lastRoute===r,ae=document.activeElement,fk=S.focusNext||(ae&&ae.dataset&&ae.dataset.key),sw=$('#sheetwrap'),sx=sw?sw.scrollLeft:0;S.focusNext=null;
   S.formMounted=false;S.lastRoute=r;
   const m=$('#main');
+  if(document.body)document.body.classList.toggle('signing',!!S.signIn);
+  if(S.signIn&&r!=='terms'&&r!=='privacy'){$('#banner').innerHTML='';$('#bizName').textContent='Windpower Books';m.innerHTML=pageSignIn();const f=$('#si-name')&&!$('#si-name').value?$('#si-name'):$('#si-pw')||$('#si-new')||$('#sh-key');if(f&&!same)f.focus();return;}
   if(!loaded()&&r!=='terms'&&r!=='privacy'){m.innerHTML=skeleton();return;}
   m.innerHTML=PAGES[r]();
   if(!same&&m.classList){m.classList.remove('enter');void m.offsetWidth;m.classList.add('enter');}
@@ -3491,7 +3584,7 @@ function boot(){
   S.lang=lsGet('wb-lang2')||'en';if(document.documentElement)document.documentElement.lang=S.lang;
   S.me={name:lsGet('wb-me')||'Via',email:'',role:'owner'};S.mode='live';S.canWrite=true;S.assets=true;S.demo=false;
   S.ready={p:1,c:1,d:1,m:1};loadBook(true);
-  if(SH.url&&SH.key)shLoad();
+  if(shIn())shLoad();else if(SH.url){S.signIn=true;S.si={step:'signin'};render();}
 }
 boot();
 })();
